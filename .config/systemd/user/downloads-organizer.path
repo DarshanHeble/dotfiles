@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch ~/Downloads and auto-organize completed files
+
+[Path]
+PathChanged=%h/Downloads
+
+[Install]
+WantedBy=paths.target
