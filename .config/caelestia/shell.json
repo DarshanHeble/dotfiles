@@ -141,6 +141,39 @@
                 "enabled": true,
                 "icon": "settings",
                 "name": "Settings"
+            },
+            {
+                "command": [
+                    "autocomplete",
+                    "cursor"
+                ],
+                "dangerous": false,
+                "description": "Change the mouse cursor theme",
+                "enabled": true,
+                "icon": "arrow_selector_tool",
+                "name": "Cursor"
+            },
+            {
+                "command": [
+                    "autocomplete",
+                    "keys"
+                ],
+                "dangerous": false,
+                "description": "Search all niri keyboard shortcuts",
+                "enabled": true,
+                "icon": "keyboard",
+                "name": "Keybindings"
+            },
+            {
+                "command": [
+                    "autocomplete",
+                    "clip"
+                ],
+                "dangerous": false,
+                "description": "Search clipboard history",
+                "enabled": true,
+                "icon": "content_paste",
+                "name": "Clipboard"
             }
         ],
         "dragThreshold": 0,
@@ -217,6 +250,10 @@
             {
                 "enabled": true,
                 "id": "display"
+            },
+            {
+                "id": "focus",
+                "enabled": true
             },
             {
                 "enabled": true,

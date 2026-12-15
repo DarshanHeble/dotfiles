@@ -122,17 +122,17 @@ layout {
     // Focus ring draws around the active window (2px matching Hyprland border_size=2)
     focus-ring {
         width 2
-        active-color "#bfedd0"
-        inactive-color "#070c09"
+        active-color "#abcfb4"
+        inactive-color "#424843"
     }
 
     // Border is always visible around all windows
     border {
         off
         width 2
-        active-color "#bfedd0"
-        inactive-color "#070c09"
-        urgent-color "#fa746f"
+        active-color "#abcfb4"
+        inactive-color "#424843"
+        urgent-color "#ffb4ab"
     }
 
     // Window drop shadows matching Hyprland shadow
@@ -656,3 +656,7 @@ binds {
 }
 
 spawn-at-startup "xwayland-satellite"
+cursor {
+    xcursor-theme "breeze_cursors"
+    xcursor-size 24
+}

@@ -22,6 +22,11 @@ StyledListView {
     readonly property string requestedState: stateForText(search.text)
     readonly property string displayState: stateForText(displayText)
 
+    onRequestedStateChanged: {
+        if (requestedState === "cursor")
+            Cursors.refresh();
+    }
+
     function syncDisplayText(): void {
         if (screenState.launcher && requestedState === displayState)
             displayText = search.text;
@@ -30,7 +35,7 @@ StyledListView {
     function stateForText(text: string): string {
         const prefix = GlobalConfig.launcher.actionPrefix;
         if (text.startsWith(prefix)) {
-            for (const action of ["calc", "scheme", "variant", "clip", "keys"])
+            for (const action of ["calc", "scheme", "variant", "clip", "keys", "cursor"])
                 if (text.startsWith(`${prefix}${action} `) || text === `${prefix}${action}`)
                     return action;
 
@@ -58,6 +63,12 @@ StyledListView {
             const allKeys = Keybinds.items || [];
             if (!kq) return allKeys;
             return allKeys.filter(item => (item.key || "").toLowerCase().includes(kq) || (item.desc || "").toLowerCase().includes(kq));
+        case "cursor":
+            const cPrefix = GlobalConfig.launcher.actionPrefix;
+            let cq = text.startsWith(`${cPrefix}cursor `) ? text.slice(`${cPrefix}cursor `.length).toLowerCase().trim() : "";
+            const allCursors = Cursors.themes || [];
+            if (!cq) return allCursors;
+            return allCursors.filter(t => t.toLowerCase().includes(cq));
         case "scheme":
             return Schemes.query(text);
         case "variant":
@@ -138,6 +149,13 @@ StyledListView {
 
             PropertyChanges {
                 root.delegate: keybindItem
+            }
+        },
+        State {
+            name: "cursor"
+
+            PropertyChanges {
+                root.delegate: cursorItem
             }
         },
         State {
@@ -358,6 +376,67 @@ StyledListView {
                         text: kbRoot.modelData?.key ?? ""
                         font: Tokens.font.label.medium
                         color: Colours.palette.m3onSecondaryContainer
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: cursorItem
+
+        Item {
+            id: curRoot
+
+            required property string modelData
+            readonly property bool isActive: modelData === Cursors.current
+
+            implicitHeight: 46
+            anchors.left: parent?.left
+            anchors.right: parent?.right
+
+            StateLayer {
+                radius: Tokens.rounding.large
+                onClicked: {
+                    Cursors.setTheme(curRoot.modelData);
+                    root.screenState.launcher = false;
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Tokens.padding.medium
+                anchors.rightMargin: Tokens.padding.medium
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "arrow_selector_tool"
+                    fontStyle: Tokens.font.icon.medium
+                    color: curRoot.isActive ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: curRoot.modelData
+                    font: Tokens.font.body.medium
+                    color: Colours.palette.m3onSurface
+                    elide: Text.ElideRight
+                }
+
+                StyledRect {
+                    visible: curRoot.isActive
+                    implicitWidth: activeLbl.implicitWidth + Tokens.padding.medium * 2
+                    implicitHeight: activeLbl.implicitHeight + Tokens.padding.small
+                    radius: Tokens.rounding.small
+                    color: Colours.palette.m3primaryContainer
+
+                    StyledText {
+                        id: activeLbl
+
+                        anchors.centerIn: parent
+                        text: "Active"
+                        font: Tokens.font.label.small
+                        color: Colours.palette.m3onPrimaryContainer
                     }
                 }
             }

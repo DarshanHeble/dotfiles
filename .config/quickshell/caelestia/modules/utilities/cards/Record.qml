@@ -15,7 +15,7 @@ StyledRect {
 
     required property var props
     required property ScreenState screenState
-    readonly property real nonAnimHeight: btnLayout.implicitHeight + listOrControls.implicitHeight + layout.spacing + layout.anchors.margins * 2
+    readonly property real nonAnimHeight: btnLayout.implicitHeight + (listOrControls.active ? listOrControls.implicitHeight + layout.spacing : 0) + layout.anchors.margins * 2
 
     implicitHeight: layout.implicitHeight + layout.anchors.margins * 2
 
@@ -121,9 +121,11 @@ StyledRect {
             property bool running: Recorder.running
 
             asynchronous: true
+            active: running
+            visible: active
             Layout.fillWidth: true
-            Layout.preferredHeight: implicitHeight
-            sourceComponent: running ? recordingControls : recordingList
+            Layout.preferredHeight: active ? implicitHeight : 0
+            sourceComponent: recordingControls
             clip: Layout.preferredHeight < implicitHeight
 
             Behavior on Layout.preferredHeight {

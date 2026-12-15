@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+import configparser
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+NIRI_CFG = os.path.join(HOME, ".config/niri/config.kdl")
+ICON_DIRS = [
+    os.path.join(HOME, ".local/share/icons"),
+    os.path.join(HOME, ".icons"),
+    "/usr/share/icons",
+]
+
+
+def list_themes():
+    themes = set()
+    for base in ICON_DIRS:
+        if not os.path.isdir(base):
+            continue
+        for name in os.listdir(base):
+            if os.path.isdir(os.path.join(base, name, "cursors")):
+                themes.add(name)
+    return sorted(themes, key=str.lower)
+
+
+def get_current():
+    theme = "Adwaita"
+    size = 24
+    if os.path.isfile(NIRI_CFG):
+        with open(NIRI_CFG, "r", encoding="utf-8") as f:
+            txt = f.read()
+        m = re.search(r'xcursor-theme\s+"([^"]+)"', txt)
+        if m:
+            theme = m.group(1)
+        ms = re.search(r'xcursor-size\s+(\d+)', txt)
+        if ms:
+            size = int(ms.group(1))
+    return theme, size
+
+
+def update_ini(path, theme, size):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    cp = configparser.ConfigParser()
+    cp.optionxform = str
+    if os.path.isfile(path):
+        cp.read(path, encoding="utf-8")
+    if not cp.has_section("Settings"):
+        cp.add_section("Settings")
+    cp.set("Settings", "gtk-cursor-theme-name", theme)
+    cp.set("Settings", "gtk-cursor-theme-size", str(size))
+    with open(path, "w", encoding="utf-8") as f:
+        cp.write(f, space_around_delimiters=False)
+
+
+def set_cursor(theme, size=24):
+    # 1. Niri config.kdl
+    if os.path.isfile(NIRI_CFG):
+        with open(NIRI_CFG, "r", encoding="utf-8") as f:
+            kdl = f.read()
+        block = f'cursor {{\n    xcursor-theme "{theme}"\n    xcursor-size {size}\n}}'
+        if re.search(r'^\s*cursor\s*\{[^}]*\}', kdl, re.MULTILINE):
+            new_kdl = re.sub(r'^\s*cursor\s*\{[^}]*\}', block, kdl, count=1, flags=re.MULTILINE)
+        else:
+            new_kdl = kdl.rstrip() + "\n\n" + block + "\n"
+        with open(NIRI_CFG, "w", encoding="utf-8") as f:
+            f.write(new_kdl)
+
+    # 2. gsettings
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", theme], check=False)
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(size)], check=False)
+
+    # 3. GTK3 / GTK4
+    update_ini(os.path.join(HOME, ".config/gtk-3.0/settings.ini"), theme, size)
+    update_ini(os.path.join(HOME, ".config/gtk-4.0/settings.ini"), theme, size)
+
+    # 4. ~/.icons/default/index.theme (XWayland / fallback)
+    def_dir = os.path.join(HOME, ".icons/default")
+    os.makedirs(def_dir, exist_ok=True)
+    with open(os.path.join(def_dir, "index.theme"), "w", encoding="utf-8") as f:
+        f.write(f"[Icon Theme]\nInherits={theme}\n")
+
+    subprocess.run(
+        ["caelestia", "shell", "toaster", "info", "Cursor Theme", f"{theme} ({size}px)", "arrow_selector_tool"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
+    if cmd == "list":
+        cur_theme, cur_size = get_current()
+        print(json.dumps({
+            "current": cur_theme,
+            "size": cur_size,
+            "themes": list_themes(),
+        }))
+    elif cmd == "set" and len(sys.argv) > 2:
+        theme = sys.argv[2]
+        size = int(sys.argv[3]) if len(sys.argv) > 3 else get_current()[1]
+        set_cursor(theme, size)
+
+
+if __name__ == "__main__":
+    main()

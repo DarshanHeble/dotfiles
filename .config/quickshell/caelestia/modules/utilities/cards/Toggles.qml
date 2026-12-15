@@ -40,8 +40,9 @@ StyledRect {
             return true;
         });
     }
-    readonly property int splitIndex: Math.ceil(quickToggles.length / 2)
-    readonly property bool needExtraRow: quickToggles.length > 6
+    readonly property int rowSize: quickToggles.length > 6 ? Math.ceil(quickToggles.length / 3) : quickToggles.length
+    readonly property bool needSecondRow: quickToggles.length > 6
+    readonly property bool needThirdRow: quickToggles.length > rowSize * 2
 
     implicitHeight: layout.implicitHeight + Tokens.padding.extraLargeIncreased
 
@@ -61,12 +62,17 @@ StyledRect {
         }
 
         QuickToggleRow {
-            model: root.needExtraRow ? root.quickToggles.slice(0, root.splitIndex) : root.quickToggles
+            model: root.quickToggles.slice(0, root.rowSize)
         }
 
         QuickToggleRow {
-            visible: root.needExtraRow
-            model: root.needExtraRow ? root.quickToggles.slice(root.splitIndex) : []
+            visible: root.needSecondRow
+            model: root.needSecondRow ? root.quickToggles.slice(root.rowSize, root.rowSize * 2) : []
+        }
+
+        QuickToggleRow {
+            visible: root.needThirdRow
+            model: root.needThirdRow ? root.quickToggles.slice(root.rowSize * 2) : []
         }
     }
 
@@ -210,6 +216,16 @@ StyledRect {
                         tooltipText: Tr.tr("Display Settings")
                         checked: Display.panelOpen
                         onClicked: Display.togglePanel()
+                    }
+                }
+                DelegateChoice {
+                    roleValue: "focus"
+                    delegate: Toggle {
+                        icon: "timer"
+                        tooltipText: Tr.tr("Focus Timer")
+                        tooltipSubtext: FocusTimer.running ? FocusTimer.formattedTime : ""
+                        checked: FocusTimer.panelOpen || FocusTimer.running
+                        onClicked: FocusTimer.panelOpen = !FocusTimer.panelOpen
                     }
                 }
             }

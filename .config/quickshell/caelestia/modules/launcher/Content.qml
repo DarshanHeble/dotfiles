@@ -76,6 +76,11 @@ Item {
                         currentItem.activate();
                     else if (text.startsWith(`${GlobalConfig.launcher.actionPrefix}keys`))
                         root.screenState.launcher = false;
+                    else if (text.startsWith(`${GlobalConfig.launcher.actionPrefix}cursor`)) {
+                        if (currentItem?.modelData)
+                            Cursors.setTheme(currentItem.modelData);
+                        root.screenState.launcher = false;
+                    }
                     else
                         currentItem.modelData.onClicked(list.currentList);
                 } else {
@@ -134,6 +139,7 @@ Item {
         Connections {
             function onLauncherChanged(): void {
                 if (root.screenState.launcher) {
+                    Cursors.refresh();
                     if (ShellState.launcherInitialSearch.length > 0) {
                         search.text = ShellState.launcherInitialSearch;
                         ShellState.launcherInitialSearch = "";
