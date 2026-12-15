@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v tesseract >/dev/null 2>&1; then
+    exec ~/.local/bin/caelestia-presentation-terminal "Install Tesseract OCR" "sudo pacman -S --needed --noconfirm tesseract tesseract-data-eng"
+fi
+
+REGION="$(slurp)" || exit 0
+[ -n "$REGION" ] || exit 0
+
+TEXT="$(grim -g "$REGION" - | tesseract stdin stdout --psm 6 2>/dev/null | sed -e 's/[[:space:]]*$//')"
+
+if [ -n "$TEXT" ]; then
+    printf '%s' "$TEXT" | wl-copy
+    caelestia shell toaster info "OCR Copied" "$(printf '%s' "$TEXT" | head -c 80)" "document_scanner" >/dev/null 2>&1 || true
+else
+    caelestia shell toaster warn "OCR" "No text detected in selection" "document_scanner" >/dev/null 2>&1 || true
+fi

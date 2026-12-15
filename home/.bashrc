@@ -88,3 +88,27 @@ fi
 eval "$(starship init bash)"
 
 export PATH="$HOME/.cargo/bin:$PATH"
+
+# Rich persistent history
+HISTSIZE=50000
+HISTFILESIZE=50000
+HISTCONTROL=ignoreboth:erasedups
+shopt -s histappend 2>/dev/null
+
+# Yazi wrapper: press 'q' to cd into the last directory, 'Q' to quit without cd
+function y() {
+    local tmp="$(mktemp -t "yazi-cwd.XXXXXX")" cwd
+    yazi "$@" --cwd-file="$tmp"
+    IFS= read -r -d '' cwd < "$tmp"
+    [ -n "$cwd" ] && [ "$cwd" != "$PWD" ] && builtin cd -- "$cwd"
+    rm -f -- "$tmp"
+}
+
+# Searchable command history & file/dir fuzzy finder (fzf), plus atuin if installed
+if command -v fzf >/dev/null 2>&1; then
+    eval "$(fzf --bash)" 2>/dev/null || true
+fi
+if command -v atuin >/dev/null 2>&1; then
+    eval "$(atuin init bash)"
+fi
+export LD_LIBRARY_PATH="$HOME/.local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

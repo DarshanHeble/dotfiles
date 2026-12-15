@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+# Check if pacman is truly running
+if pgrep -x pacman >/dev/null 2>&1 || pgrep -x paru >/dev/null 2>&1; then
+    echo "Pacman is currently running. Please wait for it to finish."
+    exit 1
+fi
+
+if [ -f /var/lib/pacman/db.lck ]; then
+    echo "Found stale /var/lib/pacman/db.lck lockfile."
+    sudo rm -f /var/lib/pacman/db.lck
+    echo "Successfully removed stale lockfile."
+else
+    echo "No pacman lockfile found."
+fi

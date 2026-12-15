@@ -46,10 +46,22 @@ Singleton {
         return res;
     }
 
+    function isNiriWindowFullscreen(w: var): bool {
+        if (!w) return false;
+        const screen = Quickshell.screens[0];
+        const sw = screen ? screen.width : 1920;
+        const sh = screen ? screen.height : 1080;
+        const l = w.layout || {};
+        const ts = l.tile_size || [0, 0];
+        const ws = l.window_size || [0, 0];
+        return (ts[0] >= sw && ts[1] >= sh) || (ws[0] >= sw && ws[1] >= sh);
+    }
+
     readonly property var niriWindowsList: {
         return niriRawWindows.map(w => {
             const wsObj = niriRawWorkspaces.find(ws => ws.id === w.workspace_id);
             const wsIdx = wsObj ? wsObj.idx : w.workspace_id;
+            const isFull = isNiriWindowFullscreen(w);
             return {
                 id: w.id,
                 address: "0x" + w.id.toString(16),
@@ -62,7 +74,7 @@ Singleton {
                 lastIpcObject: {
                     class: w.app_id || w.title || "unknown",
                     title: w.title || "",
-                    fullscreen: w.is_focused && w.is_fullscreen ? 2 : 0,
+                    fullscreen: isFull ? 2 : 0,
                     floating: w.is_floating || false,
                     mapped: true
                 }
@@ -266,7 +278,7 @@ Singleton {
             lastIpcObject: {
                 class: win.app_id || win.title || "unknown",
                 title: win.title || "",
-                fullscreen: win.is_focused && win.is_fullscreen ? 2 : 0,
+                fullscreen: isNiriWindowFullscreen(win) ? 2 : 0,
                 floating: win.is_floating || false,
                 mapped: true
             }
@@ -345,6 +357,21 @@ Singleton {
             niriRawWindows = niriRawWindows.filter(w => w.id !== winId);
             if (niriFocusedWindowObj && niriFocusedWindowObj.id === winId) {
                 niriFocusedWindowObj = null;
+            }
+        } else if (event.WindowLayoutsChanged) {
+            const changes = event.WindowLayoutsChanged.changes || [];
+            for (let i = 0; i < changes.length; i++) {
+                const winId = changes[i][0];
+                const layout = changes[i][1];
+                const w = niriRawWindows.find(item => item.id === winId);
+                if (w) {
+                    w.layout = layout;
+                }
+            }
+            niriRawWindows = niriRawWindows.slice();
+            const focused = niriRawWindows.find(w => w.is_focused);
+            if (focused) {
+                setNiriFocusedWindow(focused);
             }
         } else if (event.KeyboardLayoutsChanged) {
             updateNiriKb(event.KeyboardLayoutsChanged.keyboard_layouts);
@@ -608,7 +635,5 @@ Singleton {
 
     HyprExtras {
         id: extras
-
-        usingLua: Hyprland.usingLua
     }
 }

@@ -21,6 +21,32 @@ Singleton {
     property alias dnd: props.dnd
 
     property bool loaded
+    readonly property int maxStored: 30
+    readonly property real maxAgeMs: 24 * 60 * 60 * 1000
+
+    function pruneExpired(): void {
+        const now = Date.now();
+        const active = root.notClosed;
+        let kept = 0;
+        for (const n of active) {
+            const age = now - (n.time ?? now);
+            const expired = age > maxAgeMs && !(n.urgency === NotificationUrgency.Critical && n.resident);
+            if (expired || kept >= maxStored) {
+                n.close();
+            } else {
+                kept++;
+            }
+        }
+    }
+
+    Timer {
+        id: pruneTimer
+
+        interval: 10 * 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: root.pruneExpired()
+    }
 
     function hasFullscreen(): bool {
         for (const monitor of Hypr.monitors.values) {
@@ -100,6 +126,7 @@ Singleton {
                 notification: notif
             });
             root.list = [comp, ...root.list];
+            root.pruneExpired();
         }
     }
 
@@ -122,6 +149,7 @@ Singleton {
             }
             root.list.sort((a, b) => b.time - a.time);
             root.loaded = true;
+            root.pruneExpired();
         }
         onLoadFailed: err => {
             if (err === FileViewError.FileNotFound) {

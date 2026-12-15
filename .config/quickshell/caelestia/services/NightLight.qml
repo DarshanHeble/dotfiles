@@ -13,6 +13,7 @@ Singleton {
 
     property bool active: false
     property int temperature: 3500
+    property int _pendingTemp: 3500
 
     Timer {
         id: pollTimer
@@ -29,7 +30,7 @@ Singleton {
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
-                if (!toggleProc.running) {
+                if (!toggleProc.running && !setTempProc.running) {
                     root.active = (text.trim() === "on");
                 }
             }
@@ -42,9 +43,11 @@ Singleton {
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
-                const val = parseInt(text.trim());
-                if (!isNaN(val) && val >= 1000 && val <= 6500) {
-                    root.temperature = val;
+                if (!setTempProc.running) {
+                    const val = parseInt(text.trim());
+                    if (!isNaN(val) && val >= 1000 && val <= 6500) {
+                        root.temperature = val;
+                    }
                 }
             }
         }
@@ -63,10 +66,30 @@ Singleton {
         toggleProc.running = true;
     }
 
+    Timer {
+        id: throttleTimer
+        interval: 16
+        repeat: false
+        onTriggered: {
+            if (setTempProc.running) {
+                throttleTimer.restart();
+                return;
+            }
+            if (root._pendingTemp !== root.temperature) {
+                root.temperature = root._pendingTemp;
+                root.active = root.temperature < 6400;
+                setTempProc.command = ["/home/darshan/.local/bin/nightlight-control", "set-temp", String(root.temperature)];
+                setTempProc.running = true;
+            }
+        }
+    }
+
     function setTemperature(temp: int): void {
+        _pendingTemp = temp;
         root.temperature = temp;
-        setTempProc.command = ["/home/darshan/.local/bin/nightlight-control", "set-temp", String(temp)];
-        setTempProc.running = true;
+        root.active = temp < 6400;
+        if (!throttleTimer.running)
+            throttleTimer.restart();
     }
 
     Process {
@@ -80,5 +103,10 @@ Singleton {
     Process {
         id: setTempProc
         running: false
+        onExited: {
+            if (root._pendingTemp !== root.temperature) {
+                throttleTimer.restart();
+            }
+        }
     }
 }

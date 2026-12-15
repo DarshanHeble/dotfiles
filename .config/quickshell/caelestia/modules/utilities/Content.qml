@@ -16,8 +16,8 @@ Item {
     required property BarPopouts.Wrapper popouts
     required property matrix4x4 deformMatrix
 
-    readonly property int enabledCards: (idleInhibit.active ? 1 : 0) + (record.active ? 1 : 0) + (NightLight.active ? 1 : 0) + (toggles.active ? 1 : 0)
-    readonly property real nonAnimHeight: ((idleInhibit.item as IdleInhibit)?.nonAnimHeight ?? 0) + ((record.item as Record)?.nonAnimHeight ?? 0) + (nightlight.item?.nonAnimHeight ?? 0) + ((toggles.item as Toggles)?.implicitHeight ?? 0) + layout.spacing * Math.max(0, enabledCards - 1)
+    readonly property int enabledCards: (idleInhibit.active ? 1 : 0) + (record.active ? 1 : 0) + (NightLight.active ? 1 : 0) + (Display.panelOpen ? 1 : 0) + (ShellState.audioPanelOpen ? 1 : 0) + (ShellState.btPanelOpen ? 1 : 0) + (toggles.active ? 1 : 0)
+    readonly property real nonAnimHeight: ((idleInhibit.item as IdleInhibit)?.nonAnimHeight ?? 0) + ((record.item as Record)?.nonAnimHeight ?? 0) + (nightlight.item?.nonAnimHeight ?? 0) + (displayCard.item?.nonAnimHeight ?? 0) + (audioCard.item?.nonAnimHeight ?? 0) + (btCard.item?.nonAnimHeight ?? 0) + ((toggles.item as Toggles)?.implicitHeight ?? 0) + layout.spacing * Math.max(0, enabledCards - 1)
 
     implicitWidth: layout.implicitWidth
     implicitHeight: layout.implicitHeight
@@ -65,6 +65,48 @@ Item {
 
             sourceComponent: NightLightCard {
                 objectName: "utilitiesNightLight"
+            }
+        }
+
+        Loader {
+            id: displayCard
+
+            Layout.fillWidth: true
+            active: true
+            visible: (item?.implicitHeight ?? 0) > 0
+
+            sourceComponent: DisplayCard {
+                objectName: "utilitiesDisplay"
+
+                screenState: root.screenState
+            }
+        }
+
+        Loader {
+            id: audioCard
+
+            Layout.fillWidth: true
+            active: true
+            visible: (item?.implicitHeight ?? 0) > 0
+
+            sourceComponent: AudioCard {
+                objectName: "utilitiesAudio"
+
+                screenState: root.screenState
+            }
+        }
+
+        Loader {
+            id: btCard
+
+            Layout.fillWidth: true
+            active: true
+            visible: (item?.implicitHeight ?? 0) > 0
+
+            sourceComponent: BluetoothCard {
+                objectName: "utilitiesBluetooth"
+
+                screenState: root.screenState
             }
         }
 

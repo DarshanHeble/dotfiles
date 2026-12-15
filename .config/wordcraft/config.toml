@@ -1,0 +1,134 @@
+schema_version = 1
+tab = "Home"
+backstage = false
+backstagePage = "print"
+ribbonCollapsed = false
+quickAccessToolbar = true
+recent = ["~/Projects/ami/ete/timeline.docx", "~/Projects/DevOps-MCA/Exam/ete_2547119/ETE_Submission_2547119.docx", "~/Documents/Citi/Background Check Authorization V3.docx", "~/Documents/Citi/Citizenship Declaration V3 (1) (1).docx", "~/Downloads/Citizenship Declaration V3 (1) (1).docx", "~/Documents/Dec 7 - MCA A & Msc Aim - Swati final.docx", "~/Downloads/Dec 7 - MCA B & Msc Aim - Aanjana (Copy).docx", "~/Downloads/Dec 7 - MCA B & Msc Aim - Aanjana final.docx", "~/Downloads/Dec 7 - MCA B & Msc Aim - Aanjana.docx", "~/Downloads/Dec 7 - MCA A & Msc Aim - Swati final.docx", "~/Downloads/Dec 7 - MCA A & Msc Aim - Swati (Copy).docx", "~/Downloads/Emailer SIB_12-04-2026_19_48_18.docx", "~/Downloads/Lab 8 – Prometheus, Alertmanager and Grafana for Application Observability-1-1.docx", "~/Downloads/Lab7_CICD_Pipeline_Report.docx", "~/Projects/DevOps-MCA/CIA 3/CIA3_Kubernetes_Assessment.docx", "~/Projects/DevOps-MCA/CIA 3/submission.md", "~/figcraft-designs/lab7-8-healthcare/LAB7_8_HEALTHCARE_SUBMISSION.docx", "~/Downloads/Lab6_ToDo_Wireflow_Report (2).docx", "~/figcraft-designs/LAB5_NEXORA_SUBMISSION.docx", "~/Projects/Research-Paper/conference/SAINTS_Abstract.docx", "~/Projects/Research-Paper/conference/SAINTS_Abstract_template.docx", "~/Downloads/Apprentice_Declaration_DARSHAN_HEBLE.docx", "~/Downloads/SAINTS_Abstract_template.docx", "~/ai-configs/README.md", "~/Downloads/Citizenship Declaration V3 (1).docx", "~/Downloads/ARDEN SAVIO DIAGO 2547112 - Lab Exercise - 4(1).docx", "~/Downloads/resume.tex", "~/Projects/saath-timebank/docs/01-research/competitor-analysis.md", "~/Projects/saath-timebank/docs/06-case-study/outline.md", "~/Projects/saath-timebank/docs/02-define/problem-statement.md", "~/Downloads/JD.docx", "~/Downloads/Lab6_ToDo_Wireflow_Report.docx"]
+recentSymbols = []
+dateTimeFormat = ""
+dateTimeLanguage = ""
+dateTimeUpdate = false
+recentColors = []
+theme = "system"
+uiScale = "auto"
+animations = "system"
+navTab = "results"
+navPane = false
+stylesPaneDock = "right"
+showDiscord = true
+author = "WordCraft User"
+language = "auto"
+readAloudRate = 1.0
+readAloudSkipCitations = true
+keytipsEnabled = true
+darkPage = false
+checkSpelling = true
+caretAnimation = true
+captionLabels = []
+lastCaptionLabel = ""
+inkPens = []
+initials = ""
+optionsPane = "advanced"
+recentCount = 12
+miniToolbar = true
+alignmentGuides = true
+startScreen = true
+printBackgrounds = false
+updateFieldsBeforePrint = false
+dictionary = ["darshan", "heble", "pundlik"]
+displayServer = "auto"
+statusCount = "words"
+fontDownloadNotice = true
+scrollSpeed = "normal"
+touchpadScrollSpeed = "normal"
+numerals = "arabic"
+
+[fontPicker]
+favorites = []
+recent = ["Noto Sans Carian"]
+recent_limit = 10
+preview = "medium"
+names_in_english = false
+samples_on_white = false
+
+[panePlaces]
+
+[panePlaces.navigation]
+
+[editing]
+countNotes = true
+paperColor = "document"
+textSmoothing = "system"
+printMarkup = false
+detectLanguage = true
+typingReplacesSelection = true
+insertKeyOvertype = false
+overtype = false
+markGrammar = true
+checkSpelling = true
+readPageColor = "none"
+ignoreUppercase = true
+ignoreNumbers = true
+ignoreInternet = true
+
+[editing.markup]
+comments = true
+ink = true
+insertionsDeletions = true
+formatting = true
+balloons = "commentsAndFormatting"
+commentDisplay = "margin"
+insertMark = "underline"
+deleteMark = "strikethrough"
+changedLines = "outside"
+trackFormatting = true
+moveFromMark = "doubleStrikethrough"
+moveFromColor = [26, 127, 55]
+moveToMark = "doubleUnderline"
+moveToColor = [26, 127, 55]
+
+[editing.marks]
+tabs = false
+spaces = false
+paragraphs = false
+hidden = false
+
+[editing.autocorrect]
+enabled = true
+replaceText = true
+twoInitialCaps = true
+capSentences = true
+capCells = true
+capDays = true
+capsLock = true
+smartQuotes = true
+fractions = true
+ordinals = true
+boldItalic = false
+dashes = true
+links = true
+bullets = true
+numbering = true
+borderLines = true
+tabIndent = false
+headingStyles = false
+doubleSpacePeriod = false
+entries = []
+removed = []
+exceptions = []
+exceptionsRemoved = []
+initialCapsExceptions = []
+autoAddFirstLetter = true
+autoAddInitialCaps = true
+
+[keyboard]
+
+[ribbon]
+
+[integrations]
+allowAgentControl = true
+controlPort = 0
+readRoot = ""
+writeRoot = ""
+whenAppClosed = "launch"

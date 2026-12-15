@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+import os
+import shutil
+import subprocess
+from datetime import datetime
+
+REPO = os.path.expanduser("~/dotfiles")
+HOME = os.path.expanduser("~")
+SKIP_DIRS = {".git", "__pycache__", "node_modules", "dist", "build", "Recovery", "recovery", "logs"}
+
+
+def should_skip_name(name):
+    low = name.lower()
+    return (
+        name in SKIP_DIRS
+        or "cache" in low
+        or name.endswith((".log", ".tmp", ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3"))
+    )
+
+
+def sync_dir(src, dst, max_size=None):
+    if not os.path.isdir(src):
+        return
+    os.makedirs(dst, exist_ok=True)
+    # Remove deleted files/dirs in dst
+    for entry in os.listdir(dst):
+        dst_p = os.path.join(dst, entry)
+        src_p = os.path.join(src, entry)
+        if not os.path.exists(src_p) or should_skip_name(entry):
+            if os.path.isdir(dst_p) and not os.path.islink(dst_p):
+                shutil.rmtree(dst_p, ignore_errors=True)
+            else:
+                try:
+                    os.remove(dst_p)
+                except OSError:
+                    pass
+    # Copy/update from src
+    for entry in os.listdir(src):
+        if should_skip_name(entry):
+            continue
+        src_p = os.path.join(src, entry)
+        dst_p = os.path.join(dst, entry)
+        if os.path.islink(src_p):
+            continue
+        if os.path.isdir(src_p):
+            sync_dir(src_p, dst_p, max_size=max_size)
+        elif os.path.isfile(src_p):
+            if max_size and os.path.getsize(src_p) > max_size:
+                continue
+            try:
+                if not os.path.exists(dst_p) or (
+                    int(os.path.getmtime(src_p)) != int(os.path.getmtime(dst_p))
+                    or os.path.getsize(src_p) != os.path.getsize(dst_p)
+                ):
+                    shutil.copy2(src_p, dst_p)
+            except OSError:
+                pass
+
+
+def main():
+    if not os.path.isdir(os.path.join(REPO, ".git")):
+        return
+
+    cfg_repo = os.path.join(REPO, ".config")
+    if os.path.isdir(cfg_repo):
+        for name in os.listdir(cfg_repo):
+            dst = os.path.join(cfg_repo, name)
+            src = os.path.join(HOME, ".config", name)
+            if os.path.isdir(dst) and os.path.isdir(src):
+                sync_dir(src, dst)
+
+    bin_src = os.path.join(HOME, ".local", "bin")
+    bin_dst = os.path.join(REPO, ".local", "bin")
+    if os.path.isdir(bin_src):
+        sync_dir(bin_src, bin_dst, max_size=1024 * 1024)
+
+    bashrc = os.path.join(HOME, ".bashrc")
+    home_repo = os.path.join(REPO, "home")
+    if os.path.isdir(home_repo) and os.path.isfile(bashrc):
+        shutil.copy2(bashrc, os.path.join(home_repo, ".bashrc"))
+
+    subprocess.run(["git", "-C", REPO, "add", "-A"], check=False)
+    diff = subprocess.run(["git", "-C", REPO, "diff", "--cached", "--quiet"])
+    if diff.returncode == 0:
+        return
+
+    msg = f"auto-backup: {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+    subprocess.run(["git", "-C", REPO, "commit", "-m", msg, "--quiet"], check=False)
+
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        subprocess.run(
+            ["git", "-C", REPO, "push", "--quiet"],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        pass
+
+
+if __name__ == "__main__":
+    main()

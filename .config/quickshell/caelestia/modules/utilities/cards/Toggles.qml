@@ -48,12 +48,6 @@ StyledRect {
     radius: Tokens.rounding.large
     color: Colours.tPalette.m3surfaceContainer
 
-    Process {
-        id: displayProc
-        command: ["/home/darshan/.local/bin/display-launcher"]
-        running: false
-    }
-
     ColumnLayout {
         id: layout
 
@@ -102,12 +96,22 @@ StyledRect {
                     delegate: Toggle {
                         icon: "bluetooth"
                         tooltipText: Tr.tr("Bluetooth")
-                        checked: Bluetooth.defaultAdapter?.enabled ?? false // qmllint disable unresolved-type
+                        checked: ShellState.btPanelOpen || (Bluetooth.defaultAdapter?.enabled ?? false) // qmllint disable unresolved-type
                         onClicked: {
                             const adapter = Bluetooth.defaultAdapter; // qmllint disable unresolved-type
-                            if (adapter)
-                                adapter.enabled = !adapter.enabled;
+                            if (adapter && !adapter.enabled)
+                                adapter.enabled = true;
+                            ShellState.btPanelOpen = !ShellState.btPanelOpen;
                         }
+                    }
+                }
+                DelegateChoice {
+                    roleValue: "audio"
+                    delegate: Toggle {
+                        icon: Audio.muted ? "volume_off" : "volume_up"
+                        tooltipText: Tr.tr("Audio Output")
+                        checked: ShellState.audioPanelOpen
+                        onClicked: ShellState.audioPanelOpen = !ShellState.audioPanelOpen
                     }
                 }
                 DelegateChoice {
@@ -204,12 +208,8 @@ StyledRect {
                     delegate: Toggle {
                         icon: "display_settings"
                         tooltipText: Tr.tr("Display Settings")
-                        inactiveOnColour: Colours.palette.m3onSurfaceVariant
-                        isToggle: false
-                        onClicked: {
-                            root.screenState.utilities = false;
-                            displayProc.running = true;
-                        }
+                        checked: Display.panelOpen
+                        onClicked: Display.togglePanel()
                     }
                 }
             }

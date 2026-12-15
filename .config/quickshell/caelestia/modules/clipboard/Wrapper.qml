@@ -27,10 +27,10 @@ Item {
 
     visible: offsetScale < 1
     anchors.bottomMargin: (-implicitHeight - 5) * offsetScale
-    implicitHeight: 480
-    implicitWidth: 630
-    width: 630
-    height: 480
+    implicitHeight: 520
+    implicitWidth: 880
+    width: 880
+    height: 520
     opacity: 1 - offsetScale
 
     Behavior on offsetScale {

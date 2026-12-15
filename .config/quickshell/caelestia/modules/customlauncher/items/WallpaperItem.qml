@@ -30,6 +30,7 @@ Item {
         onClicked: {
             Wallpapers.setWallpaper(root.modelData.path);
             root.screenState.launcher = false;
+            root.screenState.customlauncher = false;
         }
     }
 

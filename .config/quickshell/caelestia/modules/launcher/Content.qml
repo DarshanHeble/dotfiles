@@ -74,6 +74,8 @@ Item {
                         currentItem.onClicked();
                     else if (text.startsWith(`${GlobalConfig.launcher.actionPrefix}clip`) || text === `${GlobalConfig.launcher.actionPrefix}clip`)
                         currentItem.activate();
+                    else if (text.startsWith(`${GlobalConfig.launcher.actionPrefix}keys`))
+                        root.screenState.launcher = false;
                     else
                         currentItem.modelData.onClicked(list.currentList);
                 } else {
@@ -85,19 +87,31 @@ Item {
 
         Keys.onUpPressed: list.currentList?.decrementCurrentIndex()
         Keys.onDownPressed: list.currentList?.incrementCurrentIndex()
+        Keys.onLeftPressed: event => {
+            if (text.startsWith(`${GlobalConfig.launcher.actionPrefix}wallpaper`)) {
+                list.currentList?.decrementCurrentIndex();
+                event.accepted = true;
+            }
+        }
+        Keys.onRightPressed: event => {
+            if (text.startsWith(`${GlobalConfig.launcher.actionPrefix}wallpaper`)) {
+                list.currentList?.incrementCurrentIndex();
+                event.accepted = true;
+            }
+        }
 
         Keys.onEscapePressed: root.screenState.launcher = false
 
         Keys.onPressed: event => {
-            if (!GlobalConfig.launcher.vimKeybinds)
-                return;
-
             if (event.modifiers & Qt.ControlModifier) {
-                if (event.key === Qt.Key_J || event.key === Qt.Key_N) {
+                if (event.key === Qt.Key_J || event.key === Qt.Key_N || event.key === Qt.Key_L) {
                     list.currentList?.incrementCurrentIndex();
                     event.accepted = true;
-                } else if (event.key === Qt.Key_K || event.key === Qt.Key_P) {
+                } else if (event.key === Qt.Key_K || event.key === Qt.Key_P || event.key === Qt.Key_H) {
                     list.currentList?.decrementCurrentIndex();
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_U) {
+                    text = "";
                     event.accepted = true;
                 }
             } else if (event.key === Qt.Key_Tab) {
@@ -109,11 +123,21 @@ Item {
             }
         }
 
-        Component.onCompleted: forceActiveFocus()
+        Component.onCompleted: {
+            if (ShellState.launcherInitialSearch.length > 0) {
+                search.text = ShellState.launcherInitialSearch;
+                ShellState.launcherInitialSearch = "";
+            }
+            forceActiveFocus();
+        }
 
         Connections {
             function onLauncherChanged(): void {
                 if (root.screenState.launcher) {
+                    if (ShellState.launcherInitialSearch.length > 0) {
+                        search.text = ShellState.launcherInitialSearch;
+                        ShellState.launcherInitialSearch = "";
+                    }
                     search.forceActiveFocus();
                 } else {
                     search.text = "";

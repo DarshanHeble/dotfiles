@@ -1,30 +1,258 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
-# Display / Monitor Management Launcher
-# Prioritizes nwg-displays or wdisplays for graphical layout / resolution management,
-# and supports quick mirroring or toggling.
+# Display / Monitor Management for niri + wl-mirror + nwg-displays
 
 ACTION="${1:-gui}"
 
+get_info_json() {
+    niri msg -j outputs | python3 -c '
+import json, subprocess, sys
+
+outputs = json.load(sys.stdin)
+names = list(outputs.keys())
+internal = next((n for n in names if n.startswith("eDP")), names[0] if names else "")
+externals = [n for n in names if n != internal]
+external = externals[0] if externals else ""
+
+def logical(name):
+    return (outputs.get(name, {}) or {}).get("logical")
+
+def is_on(name):
+    return bool(name and logical(name) is not None)
+
+int_log = logical(internal) or {}
+ext_log = logical(external) or {}
+int_on = is_on(internal)
+ext_on = any(is_on(e) for e in externals)
+mirroring = subprocess.run(["pgrep", "-x", "wl-mirror"], stdout=subprocess.DEVNULL).returncode == 0
+
+if not externals:
+    mode = "internal"
+elif mirroring and int_on and ext_on:
+    mode = "mirror"
+elif ext_on and not int_on:
+    mode = "external"
+elif int_on and not ext_on:
+    mode = "internal"
+else:
+    mode = "extend"
+
+# Determine external position relative to internal
+arrangement = "right"
+if int_log and ext_log:
+    ix, iy = int_log.get("x", 0), int_log.get("y", 0)
+    ex, ey = ext_log.get("x", 0), ext_log.get("y", 0)
+    if ex < ix:
+        arrangement = "left"
+    elif ex > ix:
+        arrangement = "right"
+    elif ey < iy:
+        arrangement = "above"
+    elif ey > iy:
+        arrangement = "below"
+
+# Determine currently focused/main output
+main = "internal"
+try:
+    foc_raw = subprocess.check_output(["niri", "msg", "-j", "focused-output"], text=True)
+    foc_name = json.loads(foc_raw).get("name", "")
+    if foc_name and foc_name == external:
+        main = "external"
+except Exception:
+    pass
+
+# Determine external refresh rate and scale
+ext_out = outputs.get(external, {}) or {}
+ext_modes = ext_out.get("modes") or []
+ext_cur_idx = ext_out.get("current_mode")
+ext_refresh = 60
+if isinstance(ext_cur_idx, int) and 0 <= ext_cur_idx < len(ext_modes):
+    ext_refresh = round(ext_modes[ext_cur_idx].get("refresh_rate", 60000) / 1000.0)
+ext_scale = (ext_log or int_log).get("scale", 1.0)
+
+print(json.dumps({
+    "mode": mode,
+    "arrangement": arrangement,
+    "main": main,
+    "extRefresh": ext_refresh,
+    "scale": round(float(ext_scale), 2),
+    "hasExternal": len(externals) > 0,
+    "internal": internal,
+    "external": external,
+    "intWidth": int_log.get("width", 1920),
+    "intHeight": int_log.get("height", 1080),
+    "extWidth": ext_log.get("width", 1920),
+    "extHeight": ext_log.get("height", 1080),
+}))
+'
+}
+
+notify() {
+    local level="$1" title="$2" body="$3" icon="$4"
+    if command -v caelestia >/dev/null 2>&1; then
+        caelestia shell toaster "$level" "$title" "$body" "$icon" >/dev/null 2>&1 || true
+    fi
+}
+
+stop_mirror() {
+    pkill -x wl-mirror >/dev/null 2>&1 || true
+}
+
+INFO="$(get_info_json)"
+read -r CUR_MODE CUR_ARR HAS_EXT INTERNAL EXTERNAL INT_W INT_H EXT_W EXT_H < <(python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+print(
+    d["mode"],
+    d["arrangement"],
+    "1" if d["hasExternal"] else "0",
+    d["internal"] or "-",
+    d["external"] or "-",
+    d["intWidth"],
+    d["intHeight"],
+    d["extWidth"],
+    d["extHeight"],
+)
+' "$INFO")
+
+arrange_extend() {
+    local pos="${1:-right}"
+    stop_mirror
+    [ "$INTERNAL" != "-" ] && niri msg output "$INTERNAL" on
+    if [ "$HAS_EXT" != "1" ]; then
+        [ "$INTERNAL" != "-" ] && niri msg output "$INTERNAL" position set 0 0
+        notify info "Display Layout" "Laptop display active ($INTERNAL)" "laptop_mac"
+        return
+    fi
+
+    niri msg output "$EXTERNAL" on
+    # Re-read dimensions after turning both on in case one was off
+    read -r INT_W INT_H EXT_W EXT_H < <(niri msg -j outputs | python3 -c '
+import json, sys
+o = json.load(sys.stdin)
+il = (o.get(sys.argv[1], {}) or {}).get("logical") or {}
+el = (o.get(sys.argv[2], {}) or {}).get("logical") or {}
+print(il.get("width", 1920), il.get("height", 1080), el.get("width", 1920), el.get("height", 1080))
+' "$INTERNAL" "$EXTERNAL")
+
+    case "$pos" in
+        left)
+            niri msg output "$EXTERNAL" position set 0 0
+            niri msg output "$INTERNAL" position set "$EXT_W" 0
+            notify info "Display Arrangement" "$EXTERNAL on Left, $INTERNAL on Right" "arrow_back"
+            ;;
+        above)
+            niri msg output "$EXTERNAL" position set 0 0
+            niri msg output "$INTERNAL" position set 0 "$EXT_H"
+            notify info "Display Arrangement" "$EXTERNAL Above $INTERNAL" "arrow_upward"
+            ;;
+        below)
+            niri msg output "$INTERNAL" position set 0 0
+            niri msg output "$EXTERNAL" position set 0 "$INT_H"
+            notify info "Display Arrangement" "$EXTERNAL Below $INTERNAL" "arrow_downward"
+            ;;
+        *)
+            niri msg output "$INTERNAL" position set 0 0
+            niri msg output "$EXTERNAL" position set "$INT_W" 0
+            notify info "Display Arrangement" "$EXTERNAL on Right, $INTERNAL on Left" "arrow_forward"
+            ;;
+    esac
+}
+
 case "$ACTION" in
-    mirror)
-        # Mirror internal laptop display to external displays
-        PRIMARY=$(hyprctl monitors -j | jq -r '.[0].name // "eDP-1"')
-        SECONDARY=$(hyprctl monitors -j | jq -r '.[1].name // empty')
-        if [ -n "$SECONDARY" ]; then
-            hyprctl keyword monitor "$SECONDARY,preferred,auto,1,mirror,$PRIMARY"
-            caelestia shell toaster info "Display Mirroring" "Mirroring $PRIMARY to $SECONDARY" "screen_share"
-        else
-            caelestia shell toaster warn "Display Mirroring" "No secondary monitor detected" "monitor"
-        fi
+    status)
+        echo "$INFO"
         ;;
     extend)
-        # Reset to automatic extended positions
-        hyprctl keyword monitor ",preferred,auto,1"
-        caelestia shell toaster info "Display Layout" "Extended desktop on all displays" "desktop_windows"
+        arrange_extend "${2:-right}"
+        ;;
+    left|right|above|below)
+        arrange_extend "$ACTION"
+        ;;
+    main)
+        TARGET="${2:-external}"
+        if [ "$TARGET" = "external" ] && [ "$HAS_EXT" = "1" ]; then
+            niri msg output "$EXTERNAL" on
+            niri msg action focus-monitor "$EXTERNAL"
+            notify info "Main Display" "Focused $EXTERNAL" "monitor"
+        elif [ "$INTERNAL" != "-" ]; then
+            niri msg output "$INTERNAL" on
+            niri msg action focus-monitor "$INTERNAL"
+            notify info "Main Display" "Focused $INTERNAL" "laptop_mac"
+        fi
+        ;;
+    mirror)
+        if [ "$HAS_EXT" != "1" ]; then
+            notify warn "Display Mirroring" "No external monitor detected" "monitor"
+            exit 1
+        fi
+        stop_mirror
+        niri msg output "$INTERNAL" on
+        niri msg output "$INTERNAL" position set 0 0
+        niri msg output "$EXTERNAL" on
+        niri msg output "$EXTERNAL" position set "$INT_W" 0
+        nohup wl-mirror --fullscreen-output "$EXTERNAL" "$INTERNAL" >/dev/null 2>&1 &
+        notify info "Display Mirroring" "Mirroring $INTERNAL → $EXTERNAL" "screen_share"
+        ;;
+    external)
+        if [ "$HAS_EXT" != "1" ]; then
+            notify warn "External Display" "No external monitor detected" "monitor"
+            exit 1
+        fi
+        stop_mirror
+        niri msg output "$EXTERNAL" on
+        niri msg output "$EXTERNAL" position set 0 0
+        [ "$INTERNAL" != "-" ] && niri msg output "$INTERNAL" off
+        notify info "Display Layout" "External only ($EXTERNAL)" "monitor"
+        ;;
+    internal)
+        stop_mirror
+        [ "$INTERNAL" != "-" ] && niri msg output "$INTERNAL" on && niri msg output "$INTERNAL" position set 0 0
+        if [ "$HAS_EXT" = "1" ]; then
+            niri msg output "$EXTERNAL" off
+        fi
+        notify info "Display Layout" "Laptop only ($INTERNAL)" "laptop_mac"
+        ;;
+    rate)
+        TARGET_HZ="${2:-60}"
+        if [ "$HAS_EXT" != "1" ]; then
+            notify warn "Refresh Rate" "No external monitor detected" "monitor"
+            exit 1
+        fi
+        MODE_STR=$(niri msg -j outputs | python3 -c '
+import json, sys
+o = json.load(sys.stdin).get(sys.argv[1], {}) or {}
+target = float(sys.argv[2])
+best = None
+best_diff = 1e9
+for m in o.get("modes", []):
+    w, h = m.get("width"), m.get("height")
+    if w == 1920 and h == 1080:
+        hz = m.get("refresh_rate", 0) / 1000.0
+        diff = abs(hz - target)
+        if diff < best_diff:
+            best_diff = diff
+            best = f"{w}x{h}@{hz:.3f}"
+print(best or "")
+' "$EXTERNAL" "$TARGET_HZ")
+        if [ -n "$MODE_STR" ]; then
+            niri msg output "$EXTERNAL" mode "$MODE_STR"
+            notify info "Refresh Rate" "$EXTERNAL set to ${TARGET_HZ} Hz" "speed"
+        fi
+        ;;
+    scale)
+        TARGET_SCALE="${2:-1}"
+        TARGET_OUT="$INTERNAL"
+        [ "$HAS_EXT" = "1" ] && [ "$CUR_MODE" != "internal" ] && TARGET_OUT="$EXTERNAL"
+        niri msg output "$TARGET_OUT" scale "$TARGET_SCALE"
+        if [ "$HAS_EXT" = "1" ] && [ "$CUR_MODE" = "extend" ]; then
+            arrange_extend "$CUR_ARR" >/dev/null 2>&1 || true
+        fi
+        niri msg action focus-monitor "$TARGET_OUT" >/dev/null 2>&1 || true
+        notify info "Display Scale" "$TARGET_OUT scale set to ${TARGET_SCALE}x" "zoom_in"
         ;;
     *)
-        # Launch Graphical Monitor Manager
         if command -v nwg-displays >/dev/null 2>&1; then
             exec nwg-displays
         elif command -v wdisplays >/dev/null 2>&1; then

@@ -1,27 +1,33 @@
+import os
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 def get_boxes():
     boxes = []
-    # Try hyprland first
-    try:
-        clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], stderr=subprocess.DEVNULL))
-        monitors = json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"], stderr=subprocess.DEVNULL))
-        active_ws = {m.get("activeWorkspace", {}).get("id") for m in monitors}
-        for c in clients:
-            ws_id = c.get("workspace", {}).get("id")
-            if ws_id in active_ws and not c.get("hidden", False) and c.get("mapped", True):
-                x, y = c["at"]
-                w, h = c["size"]
-                if w > 0 and h > 0:
-                    boxes.append(f"{x},{y} {w}x{h}")
-    except Exception:
-        # Fallback to niri if running under niri
+    monitors = []
+
+    # Check Hyprland first if running under Hyprland
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        try:
+            clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], stderr=subprocess.DEVNULL))
+            monitors = json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"], stderr=subprocess.DEVNULL))
+            active_ws = {m.get("activeWorkspace", {}).get("id") for m in monitors}
+            for c in clients:
+                ws_id = c.get("workspace", {}).get("id")
+                if ws_id in active_ws and not c.get("hidden", False) and c.get("mapped", True):
+                    x, y = c["at"]
+                    w, h = c["size"]
+                    if w > 0 and h > 0:
+                        boxes.append(f"{x},{y} {w}x{h}")
+        except Exception:
+            monitors = []
+    elif os.environ.get("NIRI_SOCKET"):
+        # Running under niri
         try:
             windows = json.loads(subprocess.check_output(["niri", "msg", "-j", "windows"], stderr=subprocess.DEVNULL))
             monitors_raw = json.loads(subprocess.check_output(["niri", "msg", "-j", "outputs"], stderr=subprocess.DEVNULL))
-            monitors = []
             for name, mdata in monitors_raw.items():
                 modes = mdata.get("modes", [])
                 curr_idx = mdata.get("current_mode", 0)
@@ -35,16 +41,15 @@ def get_boxes():
                 monitors.append({"x": x, "y": y, "width": w, "height": h, "focused": mdata.get("is_focused", False)})
 
             for w in windows:
-                if w.get("is_focused") or w.get("is_floating") or not w.get("is_urgent"):
-                    layout = w.get("layout", {})
-                    pos = layout.get("position", {})
-                    size = layout.get("size", {})
-                    if size.get("width") and size.get("height"):
-                        boxes.append(f"{pos.get('x', 0)},{pos.get('y', 0)} {size['width']}x{size['height']}")
+                layout = w.get("layout", {})
+                tile_pos = layout.get("tile_pos_in_workspace_view")
+                win_size = layout.get("window_size") or layout.get("tile_size")
+                if tile_pos and win_size:
+                    boxes.append(f"{tile_pos[0]},{tile_pos[1]} {win_size[0]}x{win_size[1]}")
         except Exception:
             monitors = []
 
-    # Check open Caelestia shell panels/drawers so smart snapping also snaps to them
+    # Check open Caelestia shell panels/drawers concurrently
     primary_mon = next((m for m in monitors if m.get("focused")), monitors[0] if monitors else {})
     mon_w = primary_mon.get("width", 1920)
     mon_h = primary_mon.get("height", 1080)
@@ -61,16 +66,27 @@ def get_boxes():
         "session": (mon_x + (mon_w - 500) // 2, mon_y + (mon_h - 220) // 2, 500, 220),
     }
 
-    for name, (bx, by, bw, bh) in drawers.items():
+    def check_drawer(item):
+        name, rect = item
         try:
             res = subprocess.check_output(
                 ["caelestia", "shell", "drawers", "isOpen", name],
-                stderr=subprocess.DEVNULL
+                stderr=subprocess.DEVNULL,
+                timeout=0.3
             ).decode().strip()
             if res == "1" or res.lower() == "true":
-                boxes.append(f"{bx},{by} {bw}x{bh}")
+                return f"{rect[0]},{rect[1]} {rect[2]}x{rect[3]}"
         except Exception:
             pass
+        return None
+
+    try:
+        with ThreadPoolExecutor(max_workers=len(drawers)) as executor:
+            for result in executor.map(check_drawer, drawers.items()):
+                if result:
+                    boxes.append(result)
+    except Exception:
+        pass
 
     # Full monitors
     for m in monitors:

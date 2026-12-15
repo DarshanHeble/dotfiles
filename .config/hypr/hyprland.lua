@@ -57,6 +57,14 @@ hl.window_rule({
     center = true,
 })
 
+-- Google Sign-In / OAuth popup windows (always float and center)
+hl.window_rule({
+    name   = "google-signin-floating",
+    match  = { title = "(?i)(sign in.*google accounts|accounts\\.google\\.com)" },
+    float  = true,
+    center = true,
+})
+
 -- IMV image viewer floating window rule
 hl.window_rule({
     name   = "imv-floating",

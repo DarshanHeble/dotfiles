@@ -17,7 +17,10 @@ Singleton {
     property string activeInterface: ""
     property string activeConnection: ""
     property bool wifiEnabled: true
-    readonly property bool scanning: rescanProc.running
+    readonly property bool scanning: rescanProc.running || iwdScanning
+    property bool iwdScanning: false
+    property string iwdConnectingSsid: ""
+    readonly property string iwdHelper: "/home/darshan/.local/bin/iwd-helper"
     readonly property list<AccessPoint> networks: []
     readonly property AccessPoint active: networks.find(n => n.active) ?? null
     property list<string> savedConnections: []
@@ -183,6 +186,8 @@ Singleton {
     }
 
     function connectingSsid(): string {
+        if (iwdConnectingSsid.length > 0)
+            return iwdConnectingSsid;
         const iface = root.wirelessInterfaces.find(i => isConnectingState(i.state));
         return iface ? iface.connection : "";
     }
@@ -430,49 +435,24 @@ Singleton {
     }
 
     function connectWireless(ssid: string, password: string, bssid: string, callback: var, retryCount: int): void {
-        const hasBssid = bssid !== undefined && bssid !== null && bssid.length > 0;
-        const retries = retryCount !== undefined ? retryCount : 0;
-        const maxRetries = 2;
+        root.iwdConnectingSsid = ssid;
+        const args = [root.iwdHelper, "connect", ssid];
+        if (password && password.length > 0)
+            args.push(password);
 
-        if (callback) {
-            root.pendingConnection = {
-                ssid: ssid,
-                bssid: hasBssid ? bssid : "",
-                callback: callback,
-                retryCount: retries
-            };
-            connectionCheckTimer.start();
-            immediateCheckTimer.checkCount = 0;
-            immediateCheckTimer.start();
-        }
-
-        if (password && password.length > 0 && hasBssid) {
-            const bssidUpper = bssid.toUpperCase();
-            createConnectionWithPassword(ssid, bssidUpper, password, callback);
-            return;
-        }
-
-        let cmd = [root.nmcliCommandDevice, root.nmcliCommandWifi, "connect", ssid];
-        if (password && password.length > 0) {
-            cmd.push(root.connectionParamPassword, password);
-        }
-        executeCommand(cmd, result => {
-            if (result.needsPassword && callback) {
+        const proc = iwdCmdComp.createObject(root, {
+            command: args,
+            callback: res => {
+                root.iwdConnectingSsid = "";
+                root.pendingConnection = null;
+                root.getNetworks(() => {});
+                if (!res.success && !res.needsPassword)
+                    root.connectionFailed(ssid);
                 if (callback)
-                    callback(result);
-                return;
-            }
-
-            if (!result.success && root.pendingConnection && retries < maxRetries) {
-                console.warn(lc, "Connection failed, retrying... (attempt " + (retries + 1) + "/" + maxRetries + ")");
-                Qt.callLater(() => {
-                    connectWireless(ssid, password, bssid, callback, retries + 1);
-                }, 1000);
-            } else if (!result.success && root.pendingConnection) {} else if (result.success && callback) {} else if (!result.success && !root.pendingConnection) {
-                if (callback)
-                    callback(result);
+                    callback(res);
             }
         });
+        proc.running = true;
     }
 
     function createConnectionWithPassword(ssid: string, bssidUpper: string, password: string, callback: var): void {
@@ -791,17 +771,15 @@ Singleton {
             return;
         }
 
-        const connectionName = root.savedConnections.find(conn => conn && conn.toLowerCase().trim() === ssid.toLowerCase().trim()) || ssid;
-
-        executeCommand([root.nmcliCommandConnection, "delete", connectionName], result => {
-            if (result.success) {
-                Qt.callLater(() => {
-                    loadSavedConnections(() => {});
-                }, 500);
+        const proc = iwdCmdComp.createObject(root, {
+            command: [root.iwdHelper, "forget", ssid],
+            callback: res => {
+                root.getNetworks(() => {});
+                if (callback)
+                    callback(res);
             }
-            if (callback)
-                callback(result);
         });
+        proc.running = true;
     }
 
     function disconnect(interfaceName: string, callback: var): void {
@@ -819,19 +797,11 @@ Singleton {
     }
 
     function disconnectFromNetwork(): void {
-        if (active && active.ssid) {
-            executeCommand([root.nmcliCommandConnection, "down", active.ssid], result => {
-                if (result.success) {
-                    getNetworks(() => {});
-                }
-            });
-        } else {
-            executeCommand([root.nmcliCommandDevice, "disconnect", root.deviceTypeWifi], result => {
-                if (result.success) {
-                    getNetworks(() => {});
-                }
-            });
-        }
+        const proc = iwdCmdComp.createObject(root, {
+            command: [root.iwdHelper, "disconnect"],
+            callback: () => root.getNetworks(() => {})
+        });
+        proc.running = true;
     }
 
     function getDeviceDetails(interfaceName: string, callback: var): void {
@@ -927,19 +897,16 @@ Singleton {
     }
 
     function enableWifi(enabled: bool, callback: var): void {
-        const cmd = enabled ? "on" : "off";
-        executeCommand([root.nmcliCommandRadio, root.nmcliCommandWifi, cmd], result => {
-            if (result.success) {
-                getWifiStatus(status => {
-                    root.wifiEnabled = status;
+        const proc = iwdCmdComp.createObject(root, {
+            command: [root.iwdHelper, "enable", enabled ? "on" : "off"],
+            callback: res => {
+                root.getNetworks(() => {
                     if (callback)
-                        callback(result);
+                        callback(res);
                 });
-            } else {
-                if (callback)
-                    callback(result);
             }
         });
+        proc.running = true;
     }
 
     function toggleWifi(callback: var): void {
@@ -948,16 +915,9 @@ Singleton {
     }
 
     function getWifiStatus(callback: var): void {
-        executeCommand([root.nmcliCommandRadio, root.nmcliCommandWifi], result => {
-            if (result.success) {
-                const enabled = result.output.trim() === "enabled";
-                root.wifiEnabled = enabled;
-                if (callback)
-                    callback(enabled);
-            } else {
-                if (callback)
-                    callback(root.wifiEnabled);
-            }
+        getNetworks(() => {
+            if (callback)
+                callback(root.wifiEnabled);
         });
     }
 
@@ -966,50 +926,13 @@ Singleton {
     }
 
     function getNetworks(callback: var): void {
-        executeCommand(["-g", root.networkDetailFields, "d", "w"], result => {
-            if (!result.success) {
-                if (callback)
-                    callback([]);
-                return;
-            }
-
-            const allNetworks = parseNetworkOutput(result.output);
-            const networks = deduplicateNetworks(allNetworks);
-            const rNetworks = root.networks;
-
-            const newMap = new Map();
-            for (const n of networks)
-                newMap.set(`${n.frequency}:${n.ssid}:${n.bssid}`, n);
-
-            for (let i = rNetworks.length - 1; i >= 0; i--) {
-                const rn = rNetworks[i];
-                const key = `${rn.frequency}:${rn.ssid}:${rn.bssid}`;
-                if (!newMap.has(key)) {
-                    rNetworks.splice(i, 1);
-                    rn.destroy();
-                }
-            }
-
-            const existingMap = new Map();
-            for (const rn of rNetworks)
-                existingMap.set(`${rn.frequency}:${rn.ssid}:${rn.bssid}`, rn);
-
-            for (const [key, network] of newMap) {
-                const match = existingMap.get(key);
-                if (match) {
-                    match.lastIpcObject = network;
-                } else {
-                    rNetworks.push(apComp.createObject(root, {
-                        lastIpcObject: network
-                    }));
-                }
-            }
-
-            if (callback)
-                callback(root.networks);
-            checkPendingConnection();
-        });
+        if (callback)
+            iwdStatusCallbacks.push(callback);
+        if (!iwdStatusProc.running)
+            iwdStatusProc.running = true;
     }
+
+    property var iwdStatusCallbacks: []
 
     function getWirelessSSIDs(interfaceName: string, callback: var): void {
         let cmd = ["-t", "-f", root.networkListFields, root.nmcliCommandDevice, root.nmcliCommandWifi, "list"];
@@ -1692,23 +1615,127 @@ Singleton {
     }
 
     Process {
+        id: iwdStatusProc
+
+        command: [root.iwdHelper, "status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const data = JSON.parse(text.trim());
+                    root.wifiEnabled = !!data.wifiEnabled;
+                    root.iwdScanning = !!data.scanning;
+                    root.isConnected = !!data.isConnected;
+                    root.activeInterface = data.iface || "wlan0";
+                    root.activeConnection = data.activeConnection || "";
+                    root.wirelessInterfaces = [{
+                        device: root.activeInterface,
+                        type: "wifi",
+                        state: data.connecting ? "connecting" : (data.isConnected ? "connected" : "disconnected"),
+                        connection: root.activeConnection
+                    }];
+                    const known = data.known || ({});
+                    root.savedConnections = Object.keys(known);
+                    root.savedConnectionSsids = Object.keys(known);
+                    root.savedConnectionSecurity = known;
+                    if (data.ethernet) {
+                        root.ethernetInterfaces = data.ethernet;
+                        root.syncEthernetDevices(data.ethernet);
+                    }
+
+                    const networks = (data.networks || []).map(n => ({
+                        ssid: n.ssid,
+                        bssid: n.bssid || "",
+                        strength: n.strength ?? 50,
+                        frequency: n.frequency ?? 0,
+                        active: !!n.active,
+                        security: n.security || ""
+                    }));
+                    const rNetworks = root.networks;
+                    const newMap = new Map();
+                    for (const n of networks)
+                        newMap.set(`${n.frequency}:${n.ssid}:${n.bssid}`, n);
+
+                    for (let i = rNetworks.length - 1; i >= 0; i--) {
+                        const rn = rNetworks[i];
+                        const key = `${rn.frequency}:${rn.ssid}:${rn.bssid}`;
+                        if (!newMap.has(key)) {
+                            rNetworks.splice(i, 1);
+                            rn.destroy();
+                        }
+                    }
+
+                    const existingMap = new Map();
+                    for (const rn of rNetworks)
+                        existingMap.set(`${rn.frequency}:${rn.ssid}:${rn.bssid}`, rn);
+
+                    for (const [key, network] of newMap) {
+                        const match = existingMap.get(key);
+                        if (match) {
+                            match.lastIpcObject = network;
+                        } else {
+                            rNetworks.push(apComp.createObject(root, {
+                                lastIpcObject: network
+                            }));
+                        }
+                    }
+                } catch (e) {
+                    console.warn(lc, "Failed to parse iwd-helper status:", e);
+                }
+
+                const cbs = root.iwdStatusCallbacks.splice(0);
+                for (const cb of cbs)
+                    cb(root.networks);
+            }
+        }
+    }
+
+    Component {
+        id: iwdCmdComp
+
+        Process {
+            id: iwdProc
+
+            property var callback: null
+
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    if (iwdProc.callback) {
+                        let res = { success: iwdProc.exitCode === 0, needsPassword: false, error: "", output: text };
+                        const trimmed = text.trim();
+                        if (trimmed.startsWith("{")) {
+                            try {
+                                res = JSON.parse(trimmed);
+                            } catch (e) {}
+                        }
+                        iwdProc.callback(res);
+                    }
+                    iwdProc.destroy();
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: iwdRefreshDebounce
+
+        interval: 250
+        onTriggered: root.getNetworks(() => {})
+    }
+
+    Process {
         id: rescanProc
 
-        command: ["nmcli", "dev", root.nmcliCommandWifi, "list", "--rescan", "yes"]
-        onExited: root.getNetworks() // qmllint disable signal-handler-parameters
+        command: [root.iwdHelper, "scan"]
+        onExited: root.getNetworks(() => {}) // qmllint disable signal-handler-parameters
     }
 
     Process {
         id: monitorProc
 
         running: true
-        command: ["nmcli", "monitor"]
-        environment: ({
-                LANG: "C.UTF-8",
-                LC_ALL: "C.UTF-8"
-            })
+        command: ["gdbus", "monitor", "--system", "--dest", "net.connman.iwd"]
         stdout: SplitParser {
-            onRead: root.refreshOnConnectionChange()
+            onRead: iwdRefreshDebounce.restart()
         }
         onExited: monitorRestartTimer.start() // qmllint disable signal-handler-parameters
     }

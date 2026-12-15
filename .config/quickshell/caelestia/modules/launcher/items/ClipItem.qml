@@ -21,7 +21,9 @@ Item {
     readonly property string itemDims: (modelData && modelData.dims) ? modelData.dims : ""
     readonly property string itemId: (modelData && modelData.id) ? String(modelData.id) : ""
 
-    implicitHeight: isItemImage ? 90 : 52
+    readonly property bool isCurrent: ListView.isCurrentItem
+
+    implicitHeight: 64
 
     anchors.left: parent?.left
     anchors.right: parent?.right
@@ -35,22 +37,37 @@ Item {
             root.screenState.launcher = false;
     }
 
+    StyledRect {
+        anchors.fill: parent
+        radius: Tokens.rounding.large
+        color: root.isCurrent ? Colours.palette.m3secondaryContainer : "transparent"
+        border.width: root.isCurrent ? 1 : 0
+        border.color: Qt.alpha(Colours.palette.m3primary, 0.45)
+    }
+
     StateLayer {
         radius: Tokens.rounding.large
-        onClicked: root.activate()
+        onClicked: {
+            if (root.list)
+                root.list.currentIndex = index;
+            root.activate();
+        }
     }
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: Tokens.padding.medium
+        anchors.leftMargin: Tokens.padding.medium
+        anchors.rightMargin: Tokens.padding.medium
+        anchors.topMargin: Tokens.padding.small
+        anchors.bottomMargin: Tokens.padding.small
         spacing: Tokens.spacing.medium
 
-        // Left Icon / Image preview with M3 rounded thumbnail card
+        // Left Icon / Image preview with uniform M3 rounded box
         StyledRect {
-            Layout.preferredWidth: root.isItemImage ? 72 : 36
-            Layout.preferredHeight: root.isItemImage ? 72 : 36
+            Layout.preferredWidth: 44
+            Layout.preferredHeight: 44
             Layout.alignment: Qt.AlignVCenter
-            radius: root.isItemImage ? Tokens.rounding.medium : Tokens.rounding.small
+            radius: Tokens.rounding.medium
             color: root.isItemImage ? Colours.palette.m3surfaceContainerLowest : Qt.alpha(Colours.palette.m3primary, 0.12)
             clip: true
 
@@ -86,7 +103,7 @@ Item {
                 font: Tokens.font.body.medium
                 elide: Text.ElideRight
                 maximumLineCount: root.isItemImage ? 1 : 2
-                wrapMode: Text.WrapAnywhere
+                wrapMode: Text.Wrap
             }
 
             StyledText {

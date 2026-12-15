@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+
+# Universal Copy/Paste/Cut helper for Wayland compositors (Niri, Hyprland, etc.)
+# Usage: send-clipboard-key {copy|paste|cut}
+
+ACTION="$1"
+
+# Identify the focused window via Niri IPC
+IS_TERM=0
+if [ -n "$NIRI_SOCKET" ]; then
+    FOCUSED=$(niri msg -j focused-window 2>/dev/null)
+    APP_ID=$(echo "$FOCUSED" | jq -r '.app_id // .title // empty' 2>/dev/null)
+    if echo "$APP_ID" | grep -qiE "foot|kitty|alacritty|wezterm|ghostty|terminal"; then
+        IS_TERM=1
+    fi
+fi
+
+case "$ACTION" in
+    copy)
+        if [ "$IS_TERM" -eq 1 ]; then
+            # Terminal: Foot and modern terminals support Ctrl+Shift+C
+            wtype -M ctrl -M shift -k c -m shift -m ctrl
+        else
+            wtype -M ctrl -k c -m ctrl
+        fi
+        ;;
+    paste)
+        if [ "$IS_TERM" -eq 1 ]; then
+            # Direct clipboard paste injection into terminal:
+            # Using wl-paste --no-newline types the exact clipboard buffer instantly,
+            # eliminating terminal escape code / modifier dropping!
+            CLIP_TEXT=$(wl-paste --no-newline 2>/dev/null)
+            if [ -n "$CLIP_TEXT" ]; then
+                wtype "$CLIP_TEXT"
+            else
+                wtype -M ctrl -M shift -k v -m shift -m ctrl
+            fi
+        else
+            wtype -M ctrl -k v -m ctrl
+        fi
+        ;;
+    cut)
+        if [ "$IS_TERM" -eq 1 ]; then
+            wtype -M ctrl -M shift -k c -m shift -m ctrl
+        else
+            wtype -M ctrl -k x -m ctrl
+        fi
+        ;;
+esac

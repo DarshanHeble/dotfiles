@@ -5,6 +5,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
+Environment="LD_LIBRARY_PATH=/home/darshan/.local/lib"
 ExecStart=/usr/bin/quickshell -c caelestia -n
 Restart=on-failure
 RestartSec=1s

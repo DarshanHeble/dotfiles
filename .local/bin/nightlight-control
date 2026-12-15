@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 
-# Night Light Control (hyprsunset)
-# Usage:
-#   nightlight-control get-temp
-#   nightlight-control get-status
-#   nightlight-control set-temp <Kelvin: 1000-6500>
-#   nightlight-control toggle
-
+# Universal Night Light Control (wl-gammarelay-rs DBus + Hyprsunset/wlsunset fallback)
 STATE_FILE="$HOME/.cache/nightlight_temp"
 DEFAULT_TEMP=3500
 
-get_temp() {
+has_gammarelay() {
+    systemctl --user is-active --quiet wl-gammarelay.service 2>/dev/null || pgrep -x wl-gammarelay-rs >/dev/null 2>&1
+}
+
+get_saved_temp() {
     if [ -f "$STATE_FILE" ]; then
         cat "$STATE_FILE"
     else
@@ -18,45 +16,92 @@ get_temp() {
     fi
 }
 
+get_current_temp() {
+    if has_gammarelay; then
+        VAL=$(busctl --user get-property rs.wl-gammarelay / rs.wl.gammarelay Temperature 2>/dev/null | awk '{print $2}')
+        if [ -n "$VAL" ] && [ "$VAL" -ge 1000 ] && [ "$VAL" -le 6500 ]; then
+            echo "$VAL"
+            return
+        fi
+    fi
+    get_saved_temp
+}
+
+is_active() {
+    if has_gammarelay; then
+        CUR=$(get_current_temp)
+        if [ "$CUR" -lt 6500 ]; then
+            echo "on"
+            return 0
+        else
+            echo "off"
+            return 1
+        fi
+    fi
+
+    if pgrep -x hyprsunset >/dev/null 2>&1 || pgrep -x wlsunset >/dev/null 2>&1 || pgrep -x gammastep >/dev/null 2>&1; then
+        echo "on"
+        return 0
+    else
+        echo "off"
+        return 1
+    fi
+}
+
+set_temp() {
+    TEMP="$1"
+    [ -z "$TEMP" ] && TEMP=$(get_saved_temp)
+    [ "$TEMP" -lt 1000 ] && TEMP=1000
+    [ "$TEMP" -gt 6500 ] && TEMP=6500
+
+    if [ "$TEMP" -lt 6500 ]; then
+        echo "$TEMP" > "$STATE_FILE"
+    fi
+
+    if has_gammarelay; then
+        busctl --user set-property rs.wl-gammarelay / rs.wl.gammarelay Temperature q "$TEMP" >/dev/null 2>&1
+        return 0
+    fi
+
+    # Fallback for Hyprland / legacy wlsunset if daemon is absent
+    pkill -x hyprsunset >/dev/null 2>&1
+    pkill -x wlsunset >/dev/null 2>&1
+    if [ "$TEMP" -lt 6500 ]; then
+        if [ -n "$NIRI_SOCKET" ] || [ "$XDG_CURRENT_DESKTOP" = "niri" ]; then
+            wlsunset -t "$TEMP" -T 6500 >/dev/null 2>&1 &
+        else
+            hyprsunset -t "$TEMP" >/dev/null 2>&1 &
+        fi
+    fi
+}
+
 case "$1" in
     get-status)
-        if pgrep -x hyprsunset >/dev/null 2>&1; then
-            echo "on"
-        else
-            echo "off"
-        fi
+        is_active
         ;;
     get-temp)
-        get_temp
+        get_current_temp
         ;;
     set-temp)
-        TEMP="$2"
-        if [ -n "$TEMP" ]; then
-            echo "$TEMP" > "$STATE_FILE"
-            if pgrep -x hyprsunset >/dev/null 2>&1; then
-                hyprctl hyprsunset temperature "$TEMP" >/dev/null 2>&1
-            fi
-        fi
+        set_temp "$2"
         ;;
     toggle)
-        if pgrep -x hyprsunset >/dev/null 2>&1; then
-            pkill -x hyprsunset
+        if [ "$(is_active)" = "on" ]; then
+            set_temp 6500
             echo "off"
         else
-            TEMP=$(get_temp)
-            hyprsunset -t "$TEMP" >/dev/null 2>&1 &
+            SAVED=$(get_saved_temp)
+            [ "$SAVED" -ge 6500 ] && SAVED="$DEFAULT_TEMP"
+            set_temp "$SAVED"
             echo "on"
         fi
         ;;
     on)
-        TEMP=$(get_temp)
-        if ! pgrep -x hyprsunset >/dev/null 2>&1; then
-            hyprsunset -t "$TEMP" >/dev/null 2>&1 &
-        else
-            hyprctl hyprsunset temperature "$TEMP" >/dev/null 2>&1
-        fi
+        SAVED=$(get_saved_temp)
+        [ "$SAVED" -ge 6500 ] && SAVED="$DEFAULT_TEMP"
+        set_temp "$SAVED"
         ;;
     off)
-        pkill -x hyprsunset
+        set_temp 6500
         ;;
 esac

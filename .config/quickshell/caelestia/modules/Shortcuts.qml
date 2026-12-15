@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Caelestia
+import Caelestia.Config
 import qs.components.misc
 import qs.services
 import qs.modules.nexus
@@ -118,6 +119,35 @@ Scope {
                     screenState[drawer] = !screenState[drawer];
             } else {
                 console.warn(lc, `Drawer "${drawer}" does not exist`);
+            }
+        }
+
+        function openWallpaper(): void {
+            if (root.hasFullscreen)
+                return;
+            const screenState = ShellState.forActive();
+            if (!screenState)
+                return;
+            if (screenState.launcher) {
+                screenState.launcher = false;
+            } else {
+                ShellState.launcherInitialSearch = `${GlobalConfig.launcher.actionPrefix}wallpaper `;
+                screenState.launcher = true;
+            }
+        }
+
+        function openKeys(): void {
+            if (root.hasFullscreen)
+                return;
+            const screenState = ShellState.forActive();
+            if (!screenState)
+                return;
+            if (screenState.launcher) {
+                screenState.launcher = false;
+            } else {
+                Keybinds.refresh();
+                ShellState.launcherInitialSearch = `${GlobalConfig.launcher.actionPrefix}keys `;
+                screenState.launcher = true;
             }
         }
 

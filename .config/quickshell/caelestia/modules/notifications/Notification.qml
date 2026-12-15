@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Services.Notifications
 import Caelestia.Components
 import Caelestia.Config
+import Caelestia.I18n
 import qs.components
 import qs.components.controls
 import qs.components.effects
@@ -16,13 +17,19 @@ StyledRect {
     id: root
 
     required property NotifData modelData
-    readonly property bool hasImage: modelData.image.length > 0
-    readonly property bool hasAppIcon: modelData.appIcon.length > 0
-    readonly property int bodyTextFormat: /[<*_`#\[\]]/.test(modelData.body) ? Text.MarkdownText : Text.PlainText
+    readonly property bool hasImage: (modelData?.image?.length ?? 0) > 0
+    readonly property bool hasAppIcon: (modelData?.appIcon?.length ?? 0) > 0
+    readonly property int bodyTextFormat: /[<*_`#\[\]]/.test(modelData?.body ?? "") ? Text.MarkdownText : Text.PlainText
+    readonly property string detectedOtp: {
+        const src = `${modelData?.summary ?? ""} ${modelData?.body ?? ""}`;
+        const m = src.match(/(?:otp|code|pin|verification|verify|passcode|token)[^0-9]{0,20}(\d{4,8})\b/i)
+            || src.match(/\b(\d{6})\b/);
+        return m ? m[1] : "";
+    }
     readonly property int nonAnimHeight: summary.implicitHeight + (root.expanded ? Tokens.spacing.extraSmall * 2 + appName.height + body.height + actions.height + actions.anchors.topMargin : bodyPreview.height) + inner.anchors.margins * 2
-    property bool expanded: Config.notifs.openExpanded
+    property bool expanded: Config.notifs.openExpanded || detectedOtp.length > 0
 
-    color: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondaryContainer : Colours.tPalette.m3surfaceContainer
+    color: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondaryContainer : Colours.tPalette.m3surfaceContainer
     radius: Tokens.rounding.large
 
     implicitHeight: inner.implicitHeight
@@ -30,9 +37,9 @@ StyledRect {
     x: implicitWidth
     Component.onCompleted: {
         x = 0;
-        modelData.lock(this);
+        modelData?.lock(this);
     }
-    Component.onDestruction: modelData.unlock(this)
+    Component.onDestruction: modelData?.unlock(this)
 
     Behavior on x {
         Anim {
@@ -49,28 +56,28 @@ StyledRect {
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         preventStealing: true
 
-        onEntered: root.modelData.timer.stop()
+        onEntered: root.modelData?.timer?.stop()
         onExited: {
             if (!pressed)
-                root.modelData.timer.start();
+                root.modelData?.timer?.start();
         }
 
         drag.target: parent
         drag.axis: Drag.XAxis
 
         onPressed: event => {
-            root.modelData.timer.stop();
+            root.modelData?.timer?.stop();
             startY = event.y;
             if (event.button === Qt.MiddleButton)
-                root.modelData.close();
+                root.modelData?.close();
         }
         onReleased: event => {
             if (!containsMouse)
-                root.modelData.timer.start();
+                root.modelData?.timer?.start();
 
             if (Math.abs(root.x) < root.implicitWidth * Config.notifs.clearThreshold)
                 root.x = 0;
-            else
+            else if (root.modelData)
                 root.modelData.popup = false;
         }
         onPositionChanged: event => {
@@ -81,12 +88,20 @@ StyledRect {
             }
         }
         onClicked: event => {
-            if (!GlobalConfig.notifs.actionOnClick || event.button !== Qt.LeftButton)
+            if (event.button !== Qt.LeftButton || !root.modelData)
                 return;
 
-            const actions = root.modelData.actions;
-            if (actions.length === 1)
-                actions[0].invoke();
+            const actions = root.modelData.actions ?? [];
+            const defAction = actions.find(a => a.identifier === "default") ?? (actions.length > 0 ? actions[0] : null);
+            if (defAction) {
+                defAction.invoke();
+            } else {
+                const desk = root.modelData.hints?.["desktop-entry"] ?? "";
+                const app = root.modelData.appName ?? "";
+                if (desk || app)
+                    Quickshell.execDetached(["/home/darshan/.local/bin/niri-focus-app", String(desk), String(app)]);
+            }
+            root.modelData.popup = false;
         }
 
         Item {
@@ -211,7 +226,7 @@ StyledRect {
                         centerY: progressIndicator.height / 2
 
                         startAngle: -90
-                        sweepAngle: ((root.modelData.hints.value ?? 0) / 100) * 360
+                        sweepAngle: ((root.modelData?.hints?.value ?? 0) / 100) * 360
 
                         Behavior on sweepAngle {
                             Anim {
@@ -247,7 +262,7 @@ StyledRect {
             TextMetrics {
                 id: appNameMetrics
 
-                text: root.modelData.appName
+                text: root.modelData?.appName ?? ""
                 font: appName.font
                 elide: Text.ElideRight
                 elideWidth: expandBtn.x - time.width - timeSep.width - summary.x - root.Tokens.spacing.small * 3
@@ -301,7 +316,7 @@ StyledRect {
             TextMetrics {
                 id: summaryMetrics
 
-                text: root.modelData.summary
+                text: root.modelData?.summary ?? ""
                 font: summary.font
                 elide: Text.ElideRight
                 elideWidth: expandBtn.x - time.width - timeSep.width - summary.x - root.Tokens.spacing.small * 3
@@ -342,7 +357,7 @@ StyledRect {
 
                 animate: true
                 horizontalAlignment: Text.AlignLeft
-                text: root.modelData.timeStr
+                text: root.modelData?.timeStr ?? ""
                 color: Colours.palette.m3onSurfaceVariant
                 font: Tokens.font.body.small
             }
@@ -359,7 +374,7 @@ StyledRect {
 
                 StateLayer {
                     radius: Tokens.rounding.full
-                    color: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                    color: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
                     onClicked: root.expanded = !root.expanded
                 }
 
@@ -408,7 +423,7 @@ StyledRect {
             TextMetrics {
                 id: bodyPreviewMetrics
 
-                text: root.modelData.body
+                text: root.modelData?.body ?? ""
                 font: bodyPreview.font
                 elide: Text.ElideRight
                 elideWidth: bodyPreview.width
@@ -424,7 +439,7 @@ StyledRect {
 
                 animate: true
                 textFormat: root.bodyTextFormat
-                text: root.modelData.body
+                text: root.modelData?.body ?? ""
                 color: Colours.palette.m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -467,16 +482,16 @@ StyledRect {
                 IconButton {
                     isRound: true
                     shapeMorph: true
-                    fillWidth: root.modelData.actions.length === 0
-                    inactiveColour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
-                    inactiveOnColour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondary : Colours.palette.m3onSurfaceVariant
+                    fillWidth: (root.modelData?.actions?.length ?? 0) === 0 && root.detectedOtp.length === 0
+                    inactiveColour: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
+                    inactiveOnColour: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondary : Colours.palette.m3onSurfaceVariant
                     icon: "close"
                     padding: Tokens.padding.extraSmall
-                    onClicked: root.modelData.close()
+                    onClicked: root.modelData?.close()
                 }
 
                 Repeater {
-                    model: root.modelData.actions
+                    model: root.modelData?.actions ?? []
 
                     TextButton {
                         required property var modelData
@@ -484,8 +499,8 @@ StyledRect {
                         isRound: true
                         shapeMorph: true
                         fillWidth: true
-                        inactiveColour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
-                        inactiveOnColour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondary : Colours.palette.m3onSurfaceVariant
+                        inactiveColour: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
+                        inactiveOnColour: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondary : Colours.palette.m3onSurfaceVariant
                         text: modelData.text
                         onClicked: modelData.invoke()
 
@@ -499,16 +514,43 @@ StyledRect {
                     }
                 }
 
+                TextButton {
+                    visible: root.detectedOtp.length > 0
+                    isRound: true
+                    shapeMorph: true
+                    fillWidth: true
+                    inactiveColour: Colours.palette.m3primaryContainer
+                    inactiveOnColour: Colours.palette.m3onPrimaryContainer
+                    text: otpCopyTimer.running ? Tr.tr("Copied %1").arg(root.detectedOtp) : Tr.tr("Copy %1").arg(root.detectedOtp)
+                    onClicked: {
+                        Quickshell.clipboardText = root.detectedOtp;
+                        otpCopyTimer.restart();
+                    }
+
+                    label.horizontalAlignment: Text.AlignHCenter
+                    label.anchors.left: left
+                    label.anchors.right: right
+                    label.anchors.verticalCenter: verticalCenter
+                    label.anchors.centerIn: undefined
+                    label.anchors.margins: Tokens.padding.medium
+                    label.elide: Text.ElideRight
+
+                    Timer {
+                        id: otpCopyTimer
+                        interval: 3000
+                    }
+                }
+
                 IconButton {
                     isRound: true
                     shapeMorph: true
-                    fillWidth: root.modelData.actions.length === 0
-                    inactiveColour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
-                    inactiveOnColour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondary : Colours.palette.m3onSurfaceVariant
+                    fillWidth: (root.modelData?.actions?.length ?? 0) === 0 && root.detectedOtp.length === 0
+                    inactiveColour: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
+                    inactiveOnColour: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondary : Colours.palette.m3onSurfaceVariant
                     icon: copyTimer.running ? "inventory" : "content_copy"
                     padding: Tokens.padding.extraSmall
                     onClicked: {
-                        Quickshell.clipboardText = root.modelData.body;
+                        Quickshell.clipboardText = root.modelData?.body ?? "";
                         copyTimer.restart();
                     }
                     label.animate: true

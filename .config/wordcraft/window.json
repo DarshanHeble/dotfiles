@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "windows": {
+    "main": {
+      "fullscreen": false,
+      "maximized": false,
+      "monitor": null,
+      "normal": {
+        "pos": [
+          0.0,
+          0.0
+        ],
+        "size": [
+          917.0,
+          1050.0
+        ]
+      },
+      "position_px": [
+        0,
+        0
+      ],
+      "scale": 1.0,
+      "zoom": 1.0
+    }
+  }
+}

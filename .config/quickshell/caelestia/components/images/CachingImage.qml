@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Caelestia.Images
 
 Image {
     id: root
@@ -9,7 +8,7 @@ Image {
 
     asynchronous: true
     fillMode: Image.PreserveAspectCrop
-    source: IUtils.urlForPath(path, fillMode)
+    source: path ? (path.startsWith("file://") || path.startsWith("qrc:") || path.startsWith("http") ? path : "file://" + path) : ""
     sourceSize: {
         const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
         return Qt.size(width * dpr, height * dpr);

@@ -1,0 +1,39 @@
+{
+  "environment": {
+    "executable": "/home/darshan/Projects/ami/.venv/bin/python",
+    "prefix": "/home/darshan/Projects/ami/.venv",
+    "version": "3.12.16.final.0",
+    "is64Bit": true,
+    "symlinks": [
+      "/home/darshan/Projects/ami/.venv/bin/python",
+      "/home/darshan/Projects/ami/.venv/bin/python3",
+      "/home/darshan/Projects/ami/.venv/bin/python3.12"
+    ]
+  },
+  "symlinks": [
+    [
+      "/home/darshan/Projects/ami/.venv/bin/python",
+      {
+        "secs_since_epoch": 1794807589,
+        "nanos_since_epoch": 668081102
+      },
+      null
+    ],
+    [
+      "/home/darshan/Projects/ami/.venv/bin/python3",
+      {
+        "secs_since_epoch": 1794807589,
+        "nanos_since_epoch": 668081102
+      },
+      null
+    ],
+    [
+      "/home/darshan/Projects/ami/.venv/bin/python3.12",
+      {
+        "secs_since_epoch": 1794807589,
+        "nanos_since_epoch": 668081102
+      },
+      null
+    ]
+  ]
+}

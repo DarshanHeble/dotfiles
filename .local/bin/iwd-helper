@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+import json
+import re
+import subprocess
+import sys
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def run(cmd, timeout=15):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, ANSI_RE.sub("", p.stdout), ANSI_RE.sub("", p.stderr)
+
+
+def get_wifi_iface():
+    rc, out, _ = run(["iwctl", "device", "list"])
+    if rc != 0:
+        return "wlan0"
+    for line in out.splitlines():
+        s = line.strip()
+        if not s or s.startswith("Devices") or s.startswith("-") or s.startswith("Name "):
+            continue
+        parts = s.split()
+        if len(parts) >= 5 and parts[-1] == "station":
+            return parts[0]
+    return "wlan0"
+
+
+def get_device_powered(iface):
+    rc, out, _ = run(["iwctl", "device", iface, "show"])
+    if rc != 0:
+        return False
+    for line in out.splitlines():
+        if "Powered" in line:
+            return line.split()[-1].lower() == "on"
+    return True
+
+
+def get_station_info(iface):
+    rc, out, _ = run(["iwctl", "station", iface, "show"])
+    info = {
+        "scanning": False,
+        "state": "disconnected",
+        "connectedSsid": "",
+        "bssid": "",
+        "frequency": 0,
+        "security": "",
+    }
+    if rc != 0:
+        return info
+    for line in out.splitlines():
+        s = line.strip()
+        if s.startswith("Scanning"):
+            info["scanning"] = s.split()[-1].lower() == "yes"
+        elif s.startswith("State"):
+            info["state"] = s.split()[-1].lower()
+        elif s.startswith("Connected network"):
+            info["connectedSsid"] = s.split("Connected network", 1)[1].strip()
+        elif s.startswith("ConnectedBss"):
+            info["bssid"] = s.split()[-1]
+        elif s.startswith("Frequency"):
+            try:
+                info["frequency"] = int(s.split()[-1])
+            except ValueError:
+                pass
+        elif s.startswith("Security"):
+            info["security"] = s.split("Security", 1)[1].strip()
+    return info
+
+
+def get_known_networks():
+    rc, out, _ = run(["iwctl", "known-networks", "list"])
+    known = {}
+    if rc != 0:
+        return known
+    for line in out.splitlines():
+        s = line.rstrip()
+        if not s or s.lstrip().startswith(("Known Networks", "---", "Name ")):
+            continue
+        m = re.match(r"^\s{2}(.+?)\s{2,}(open|psk|8021x|wep)\b", s)
+        if m:
+            ssid = m.group(1).strip()
+            sec = m.group(2).strip()
+            known[ssid] = "" if sec == "open" else sec.upper()
+    return known
+
+
+def stars_to_strength(sig):
+    sig = sig.strip()
+    if sig.startswith("*"):
+        stars = sig.count("*")
+        return min(100, max(15, stars * 25))
+    return 50
+
+
+def get_networks(iface, station):
+    rc, out, _ = run(["iwctl", "station", iface, "get-networks"])
+    nets = []
+    if rc != 0:
+        return nets
+    for line in out.splitlines():
+        if not line.strip() or line.lstrip().startswith(("Available networks", "---", "Network name")):
+            continue
+        m = re.match(r"^\s*(>)?\s{2,}(.+?)\s{2,}(open|psk|8021x|wep)\s+(\*+)\s*$", line)
+        if not m:
+            continue
+        is_active = bool(m.group(1))
+        ssid = m.group(2).strip()
+        sec_raw = m.group(3).strip()
+        strength = stars_to_strength(m.group(4))
+        security = "" if sec_raw == "open" else ("WPA2" if sec_raw == "psk" else sec_raw.upper())
+        nets.append({
+            "ssid": ssid,
+            "active": is_active or (station["state"] == "connected" and ssid == station["connectedSsid"]),
+            "strength": strength,
+            "security": security,
+            "bssid": station["bssid"] if is_active else "",
+            "frequency": station["frequency"] if is_active else 0,
+        })
+    return nets
+
+
+def get_ethernet_devices():
+    rc, out, _ = run(["networkctl", "list", "--no-legend", "--no-pager"])
+    devs = []
+    if rc != 0:
+        return devs
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[2] == "ether":
+            iface, op_state, setup_state = parts[1], parts[3], parts[4]
+            if op_state == "no-carrier":
+                state = "unavailable"
+            elif op_state in ("routable", "degraded", "carrier") and setup_state == "configured":
+                state = "connected"
+            else:
+                state = "disconnected"
+            mac = ""
+            speed = ""
+            try:
+                with open(f"/sys/class/net/{iface}/address") as f:
+                    mac = f.read().strip()
+            except OSError:
+                pass
+            try:
+                with open(f"/sys/class/net/{iface}/speed") as f:
+                    mbit = int(f.read().strip())
+                    if mbit >= 1000:
+                        speed = f"{mbit // 1000} Gbps" if mbit % 1000 == 0 else f"{mbit / 1000:.1f} Gbps"
+                    elif mbit > 0:
+                        speed = f"{mbit} Mbps"
+            except (OSError, ValueError):
+                pass
+            devs.append({
+                "interface": iface,
+                "type": "ethernet",
+                "state": state,
+                "connection": iface if state == "connected" else "",
+                "connected": state == "connected",
+                "macAddress": mac,
+                "speed": speed,
+            })
+    return devs
+
+
+def cmd_status():
+    iface = get_wifi_iface()
+    powered = get_device_powered(iface)
+    station = get_station_info(iface) if powered else {
+        "scanning": False,
+        "state": "disconnected",
+        "connectedSsid": "",
+        "bssid": "",
+        "frequency": 0,
+        "security": "",
+    }
+    known = get_known_networks()
+    nets = get_networks(iface, station) if powered else []
+    eths = get_ethernet_devices()
+    print(json.dumps({
+        "iface": iface,
+        "wifiEnabled": powered,
+        "scanning": station["scanning"],
+        "state": station["state"],
+        "isConnected": station["state"] == "connected",
+        "connecting": station["state"] == "connecting",
+        "activeConnection": station["connectedSsid"],
+        "known": known,
+        "networks": nets,
+        "ethernet": eths,
+    }))
+
+
+def cmd_connect(ssid, password=""):
+    iface = get_wifi_iface()
+    known = get_known_networks()
+    if not password:
+        # Check if network is secured and unknown -> immediately prompt for password
+        station = get_station_info(iface)
+        nets = get_networks(iface, station)
+        target = next((n for n in nets if n["ssid"] == ssid), None)
+        is_secure = bool(target and target["security"])
+        if is_secure and ssid not in known:
+            print(json.dumps({"success": False, "needsPassword": True, "error": "Password required"}))
+            return
+
+    cmd = ["iwctl"]
+    if password:
+        cmd += ["--passphrase", password]
+    cmd += ["station", iface, "connect", ssid]
+    try:
+        rc, out, err = run(cmd, timeout=25)
+    except subprocess.TimeoutExpired:
+        print(json.dumps({"success": False, "needsPassword": False, "error": "Connection timed out"}))
+        return
+
+    msg = (err or out).strip()
+    low = msg.lower()
+    needs_pw = ("passphrase" in low or "invalid" in low or "psk" in low or "authentication" in low) and not password
+    if rc != 0 and password and ("invalid" in low or "fail" in low or "not configured" in low):
+        needs_pw = True
+    print(json.dumps({
+        "success": rc == 0,
+        "needsPassword": needs_pw,
+        "error": "" if rc == 0 else (msg or f"iwctl exited with code {rc}"),
+        "output": out,
+    }))
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(1)
+    action = sys.argv[1]
+    if action == "status":
+        cmd_status()
+    elif action == "scan":
+        iface = get_wifi_iface()
+        run(["iwctl", "station", iface, "scan"], timeout=10)
+    elif action == "enable":
+        iface = get_wifi_iface()
+        val = "on" if (len(sys.argv) > 2 and sys.argv[2] in ("on", "true", "1")) else "off"
+        run(["iwctl", "device", iface, "set-property", "Powered", val], timeout=10)
+    elif action == "connect":
+        ssid = sys.argv[2] if len(sys.argv) > 2 else ""
+        pw = sys.argv[3] if len(sys.argv) > 3 else ""
+        cmd_connect(ssid, pw)
+    elif action == "disconnect":
+        iface = get_wifi_iface()
+        run(["iwctl", "station", iface, "disconnect"], timeout=10)
+    elif action == "forget":
+        ssid = sys.argv[2] if len(sys.argv) > 2 else ""
+        if ssid:
+            run(["iwctl", "known-networks", ssid, "forget"], timeout=10)
+    else:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

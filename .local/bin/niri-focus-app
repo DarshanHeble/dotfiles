@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+import json
+import subprocess
+import sys
+
+queries = [q.strip().lower() for q in sys.argv[1:] if q and q.strip()]
+if not queries:
+    raise SystemExit(0)
+
+windows = json.loads(subprocess.check_output(["niri", "msg", "-j", "windows"], text=True))
+for q in queries:
+    for w in windows:
+        app_id = (w.get("app_id") or "").lower()
+        title = (w.get("title") or "").lower()
+        if q in app_id or q in title:
+            subprocess.run(["niri", "msg", "action", "focus-window", "--id", str(w["id"])], check=False)
+            raise SystemExit(0)

@@ -60,14 +60,40 @@ def paste_clip(cid):
     p.wait()
 
 def delete_clip(cid):
-    p = subprocess.Popen(["cliphist", "decode", cid], stdout=subprocess.PIPE)
-    subprocess.run(["cliphist", "delete"], stdin=p.stdout)
-    p.wait()
+    res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
+    for line in res.stdout.splitlines():
+        if line.startswith(f"{cid}\t"):
+            subprocess.run(["cliphist", "delete"], input=line + "\n", text=True)
+            break
+    img_path = os.path.join(CACHE_DIR, f"{cid}.png")
+    if os.path.exists(img_path):
+        try:
+            os.remove(img_path)
+        except OSError:
+            pass
+
+def get_clip(cid):
+    res = subprocess.run(["cliphist", "decode", cid], capture_output=True, timeout=2)
+    sys.stdout.write(res.stdout.decode("utf-8", errors="replace"))
+
+
+def clear_clips():
+    subprocess.run(["cliphist", "wipe"], check=False)
+    for fn in os.listdir(CACHE_DIR):
+        try:
+            os.remove(os.path.join(CACHE_DIR, fn))
+        except OSError:
+            pass
+
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] == "list":
         list_clips()
+    elif sys.argv[1] == "get" and len(sys.argv) > 2:
+        get_clip(sys.argv[2])
     elif sys.argv[1] == "paste" and len(sys.argv) > 2:
         paste_clip(sys.argv[2])
     elif sys.argv[1] == "delete" and len(sys.argv) > 2:
         delete_clip(sys.argv[2])
+    elif sys.argv[1] == "clear":
+        clear_clips()

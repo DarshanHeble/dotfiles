@@ -24,6 +24,12 @@ Item {
     property real sourceVolume
     property bool sourceMuted
     property real brightness
+    property bool detailedMode: false
+
+    function toggleDetailedMode(): void {
+        detailedMode = !detailedMode;
+        show();
+    }
 
     function show(): void {
         screenState.osd = true;
@@ -81,6 +87,29 @@ Item {
         target: root.monitor
     }
 
+    Connections {
+        function onTemperatureChanged(): void {
+            root.detailedMode = true;
+            root.show();
+        }
+
+        function onActiveChanged(): void {
+            root.detailedMode = true;
+            root.show();
+        }
+
+        target: NightLight
+    }
+
+    Connections {
+        function onOpacityChanged(): void {
+            root.detailedMode = true;
+            root.show();
+        }
+
+        target: WindowOpacity
+    }
+
     Timer {
         id: timer
 
@@ -108,6 +137,8 @@ Item {
             sourceVolume: root.sourceVolume
             sourceMuted: root.sourceMuted
             brightness: root.brightness
+            detailedMode: root.detailedMode
+            onToggleDetailed: root.toggleDetailedMode()
         }
     }
 }

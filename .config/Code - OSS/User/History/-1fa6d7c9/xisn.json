@@ -1,0 +1,9 @@
+{
+	"servers": {
+		"my-mcp-server-33031b8e": {
+			"url": "https://mcp.figma.com/mcp",
+			"type": "http"
+		}
+	},
+	"inputs": []
+}

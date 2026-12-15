@@ -12,6 +12,8 @@ Scope {
         Notifs;
         Players;
         Brightness;
+        NightLight;
+        WindowOpacity;
         Weather.reload();
 
         if (GlobalConfig.utilities.vpn.enabled)

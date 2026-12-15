@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+import json
+import subprocess
+import sys
+
+def main():
+    try:
+        raw = subprocess.check_output(["niri", "msg", "-j", "windows"])
+        windows = json.loads(raw)
+    except Exception:
+        sys.exit(1)
+
+    focused = next((w for w in windows if w.get("is_focused")), None)
+    if not focused:
+        sys.exit(0)
+
+    layout = focused.get("layout", {})
+    pos = layout.get("pos_in_scrolling_layout")
+    if not pos:
+        sys.exit(0)
+
+    col, tile = pos
+    ws = focused.get("workspace_id")
+
+    col_windows = [
+        w for w in windows
+        if w.get("workspace_id") == ws and (w.get("layout", {}).get("pos_in_scrolling_layout") or [0, 0])[0] == col
+    ]
+
+    if len(col_windows) > 1:
+        # Expel current window from the column
+        subprocess.run(["niri", "msg", "action", "expel-window-from-column"])
+        subprocess.run(["niri", "msg", "action", "reset-window-height"])
+    else:
+        # Check if there is a column to the right
+        ws_cols = {
+            w.get("layout", {}).get("pos_in_scrolling_layout")[0]
+            for w in windows
+            if w.get("workspace_id") == ws and w.get("layout", {}).get("pos_in_scrolling_layout")
+        }
+        if col + 1 in ws_cols:
+            subprocess.run(["niri", "msg", "action", "consume-window-into-column"])
+        elif col - 1 in ws_cols:
+            subprocess.run(["niri", "msg", "action", "consume-or-expel-window-left"])
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 import Caelestia.Config
 import qs.components
@@ -29,7 +30,7 @@ StyledListView {
     function stateForText(text: string): string {
         const prefix = GlobalConfig.launcher.actionPrefix;
         if (text.startsWith(prefix)) {
-            for (const action of ["calc", "scheme", "variant", "clip"])
+            for (const action of ["calc", "scheme", "variant", "clip", "keys"])
                 if (text.startsWith(`${prefix}${action} `) || text === `${prefix}${action}`)
                     return action;
 
@@ -51,6 +52,12 @@ StyledListView {
             const all = ClipboardService.clips || [];
             if (!q) return all;
             return all.filter(item => item.text.toLowerCase().includes(q));
+        case "keys":
+            const kPrefix = GlobalConfig.launcher.actionPrefix;
+            let kq = text.startsWith(`${kPrefix}keys `) ? text.slice(`${kPrefix}keys `.length).toLowerCase().trim() : "";
+            const allKeys = Keybinds.items || [];
+            if (!kq) return allKeys;
+            return allKeys.filter(item => (item.key || "").toLowerCase().includes(kq) || (item.desc || "").toLowerCase().includes(kq));
         case "scheme":
             return Schemes.query(text);
         case "variant":
@@ -124,6 +131,13 @@ StyledListView {
 
             PropertyChanges {
                 root.delegate: clipItem
+            }
+        },
+        State {
+            name: "keys"
+
+            PropertyChanges {
+                root.delegate: keybindItem
             }
         },
         State {
@@ -290,6 +304,63 @@ StyledListView {
         ClipItem {
             screenState: root.screenState
             list: root
+        }
+    }
+
+    Component {
+        id: keybindItem
+
+        Item {
+            id: kbRoot
+
+            required property var modelData
+
+            implicitHeight: 46
+            anchors.left: parent?.left
+            anchors.right: parent?.right
+
+            StateLayer {
+                radius: Tokens.rounding.large
+                onClicked: root.screenState.launcher = false
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Tokens.padding.medium
+                anchors.rightMargin: Tokens.padding.medium
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "keyboard"
+                    fontStyle: Tokens.font.icon.medium
+                    color: Colours.palette.m3primary
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: kbRoot.modelData?.desc ?? ""
+                    font: Tokens.font.body.medium
+                    color: Colours.palette.m3onSurface
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+
+                StyledRect {
+                    implicitWidth: keyLabel.implicitWidth + Tokens.padding.medium * 2
+                    implicitHeight: keyLabel.implicitHeight + Tokens.padding.small
+                    radius: Tokens.rounding.small
+                    color: Colours.palette.m3secondaryContainer
+
+                    StyledText {
+                        id: keyLabel
+
+                        anchors.centerIn: parent
+                        text: kbRoot.modelData?.key ?? ""
+                        font: Tokens.font.label.medium
+                        color: Colours.palette.m3onSecondaryContainer
+                    }
+                }
+            }
         }
     }
 

@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Auto-float Niri windows whose title updates after opening (e.g. Google Sign-In popups)."""
+
+import json
+import re
+import subprocess
+import sys
+
+TITLE_RE = re.compile(r"(?i)(sign in.*google accounts|accounts\.google\.com)")
+
+
+def main() -> None:
+    floated_ids: set[int] = set()
+    proc = subprocess.Popen(
+        ["niri", "msg", "-j", "event-stream"],
+        stdout=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+    assert proc.stdout is not None
+
+    for line in proc.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+        windows = []
+        if "WindowOpenedOrChanged" in event:
+            win = event["WindowOpenedOrChanged"].get("window")
+            if win:
+                windows.append(win)
+        elif "WindowsChanged" in event:
+            windows.extend(event["WindowsChanged"].get("windows", []))
+        elif "WindowClosed" in event:
+            wid = event["WindowClosed"].get("id")
+            if wid is not None:
+                floated_ids.discard(wid)
+            continue
+
+        for win in windows:
+            wid = win.get("id")
+            title = win.get("title") or ""
+            is_floating = win.get("is_floating", False)
+            if wid is None or wid in floated_ids:
+                continue
+            if TITLE_RE.search(title):
+                floated_ids.add(wid)
+                if not is_floating:
+                    subprocess.run(
+                        ["niri", "msg", "action", "move-window-to-floating", "--id", str(wid)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(0)

@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""
+Universal Window Opacity Control (Niri + Hyprland)
+Supports:
+  - window-opacity-control get
+  - window-opacity-control set <0.20-1.00>
+  - window-opacity-control toggle
+"""
+
+import sys
+import os
+import re
+import subprocess
+
+CACHE_FILE = os.path.expanduser("~/.cache/window_opacity")
+NIRI_CONFIG = os.path.expanduser("~/.config/niri/config.kdl")
+HYPR_CONFIG = os.path.expanduser("~/.config/hypr/looknfeel.lua")
+
+def is_niri():
+    return bool(os.environ.get("NIRI_SOCKET") or os.environ.get("XDG_CURRENT_DESKTOP") == "niri")
+
+def is_hyprland():
+    return bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
+
+def get_opacity():
+    if os.path.exists(CACHE_FILE):
+        try:
+            with open(CACHE_FILE, "r") as f:
+                val = float(f.read().strip())
+                if 0.1 <= val <= 1.0:
+                    return val
+        except Exception:
+            pass
+
+    # Fallback to reading niri config
+    if os.path.exists(NIRI_CONFIG):
+        try:
+            with open(NIRI_CONFIG, "r") as f:
+                content = f.read()
+            m = re.search(r'// Global Window Opacity[^\n]*\nwindow-rule\s*\{\s*opacity\s+([0-9.]+)', content)
+            if m:
+                return float(m.group(1))
+        except Exception:
+            pass
+
+    return 0.92
+
+def set_opacity(val):
+    val = max(0.20, min(1.00, round(val, 2)))
+    val_str = f"{val:.2f}"
+
+    # Cache value
+    try:
+        with open(CACHE_FILE, "w") as f:
+            f.write(val_str + "\n")
+    except Exception:
+        pass
+
+    # Update Niri config if Niri is active or config exists
+    if os.path.exists(NIRI_CONFIG):
+        try:
+            with open(NIRI_CONFIG, "r") as f:
+                content = f.read()
+            pattern = r'(// Global Window Opacity[^\n]*\nwindow-rule\s*\{\s*opacity\s+)[0-9.]+'
+            if re.search(pattern, content):
+                new_content = re.sub(pattern, rf'\g<1>{val_str}', content)
+                with open(NIRI_CONFIG, "w") as f:
+                    f.write(new_content)
+                if is_niri():
+                    subprocess.run(["niri", "msg", "action", "load-config-file"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:
+            sys.stderr.write(f"Niri update error: {e}\n")
+
+    # Update Hyprland if active
+    if is_hyprland():
+        try:
+            inactive = max(0.10, round(val - 0.07, 2))
+            subprocess.run(["hyprctl", "keyword", "decoration:active_opacity", val_str], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["hyprctl", "keyword", "decoration:inactive_opacity", f"{inactive:.2f}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Update looknfeel.lua
+            if os.path.exists(HYPR_CONFIG):
+                with open(HYPR_CONFIG, "r") as f:
+                    hcontent = f.read()
+                hcontent = re.sub(r'active_opacity\s*=\s*[0-9.]+', f'active_opacity   = {val_str}', hcontent)
+                hcontent = re.sub(r'inactive_opacity\s*=\s*[0-9.]+', f'inactive_opacity = {inactive:.2f}', hcontent)
+                with open(HYPR_CONFIG, "w") as f:
+                    f.write(hcontent)
+        except Exception as e:
+            sys.stderr.write(f"Hyprland update error: {e}\n")
+
+    print(val_str)
+    return val
+
+def toggle():
+    if is_niri():
+        subprocess.run(["niri", "msg", "action", "toggle-window-rule-opacity"])
+    elif is_hyprland():
+        subprocess.run(["/home/darshan/.local/bin/hypr-window-transparency-toggle"])
+
+if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else "get"
+    if action == "get":
+        print(f"{get_opacity():.2f}")
+    elif action == "set" and len(sys.argv) > 2:
+        try:
+            v = float(sys.argv[2])
+            set_opacity(v)
+        except ValueError:
+            sys.exit(1)
+    elif action == "toggle":
+        toggle()
+    else:
+        print(f"{get_opacity():.2f}")

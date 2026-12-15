@@ -10,7 +10,11 @@
   "autocomplete": true,
   "highlightActiveRow": false,
   "autosave": false,
-  "recent": [],
+  "recent": [
+    "/home/darshan/Downloads/Simplify.xlsx",
+    "/home/darshan/Projects/IQAC-research-sync-service/Scopus_FacultyTemplate.csv",
+    "/home/darshan/Projects/IQAC-research-sync-service/Scopus_FacultyTemplate.xlsx"
+  ],
   "language": "en",
   "interfaceScale": 100
 }

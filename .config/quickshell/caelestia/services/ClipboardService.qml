@@ -11,10 +11,20 @@ Singleton {
 
     property var clips: []
     property bool loading: false
+    property string previewId: ""
+    property string fullTextPreview: ""
 
     function refresh(): void {
-        console.log("ClipboardService: refresh() called");
         fetchProc.running = true;
+    }
+
+    function loadFullText(id: string): void {
+        if (!id || id === previewId)
+            return;
+        previewId = id;
+        fullTextPreview = "";
+        previewProc.command = ["/home/darshan/.local/bin/caelestia-clip", "get", id];
+        previewProc.running = true;
     }
 
     function paste(id: string): void {
@@ -22,8 +32,41 @@ Singleton {
     }
 
     function remove(id: string): void {
-        Quickshell.execDetached(["/home/darshan/.local/bin/caelestia-clip", "delete", id]);
-        refresh();
+        root.clips = root.clips.filter(c => c.id !== id);
+        if (root.previewId === id) {
+            root.previewId = "";
+            root.fullTextPreview = "";
+        }
+        deleteProc.command = ["/home/darshan/.local/bin/caelestia-clip", "delete", id];
+        deleteProc.running = true;
+    }
+
+    function clearAll(): void {
+        root.clips = [];
+        root.previewId = "";
+        root.fullTextPreview = "";
+        clearProc.running = true;
+    }
+
+    Process {
+        id: previewProc
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: root.fullTextPreview = text
+        }
+    }
+
+    Process {
+        id: clearProc
+        command: ["/home/darshan/.local/bin/caelestia-clip", "clear"]
+        running: false
+        onExited: root.refresh()
+    }
+
+    Process {
+        id: deleteProc
+        running: false
+        onExited: root.refresh()
     }
 
     Process {

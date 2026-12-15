@@ -228,8 +228,87 @@ def scan_hypr_keybindings():
                 
     return entries
 
+def scan_niri_keybindings():
+    config_path = os.path.expanduser("~/.config/niri/config.kdl")
+    if not os.path.isfile(config_path):
+        return []
+
+    with open(config_path, "r", encoding="utf-8", errors="ignore") as f:
+        lines = f.readlines()
+
+    entries = []
+    seen = set()
+    in_binds = False
+    depth = 0
+    ws_focus_added = False
+    ws_move_added = False
+
+    for raw_line in lines:
+        # Strip // line comments (outside quotes)
+        line = re.sub(r'//.*$', '', raw_line).strip()
+        if not line:
+            continue
+
+        if not in_binds:
+            if re.match(r'^binds\s*\{', line):
+                in_binds = True
+                depth = 1
+            continue
+
+        if line == "}":
+            depth -= 1
+            if depth <= 0:
+                in_binds = False
+            continue
+
+        m = re.match(r'^([A-Za-z0-9_+]+)\s+(.*?)\{\s*(.*?)\s*\}\s*$', line)
+        if not m:
+            depth += line.count("{") - line.count("}")
+            if depth <= 0:
+                in_binds = False
+            continue
+
+        raw_key, attrs, action = m.group(1), m.group(2), m.group(3).rstrip(";").strip()
+
+        # Collapse 1..9 workspace binds into clean summary rows
+        if re.match(r'^Mod\+[1-9]$', raw_key):
+            if not ws_focus_added:
+                ws_focus_added = True
+                entries.append(("Super + 1 .. 9", "Switch to Workspace 1–9", "focus-workspace"))
+            continue
+        if re.match(r'^Mod\+Shift\+[1-9]$', raw_key):
+            if not ws_move_added:
+                ws_move_added = True
+                entries.append(("Super + Shift + 1 .. 9", "Move Column to Workspace 1–9", "move-column-to-workspace"))
+            continue
+
+        key_norm = " + ".join(
+            "Super" if part == "Mod" else part
+            for part in raw_key.split("+")
+        )
+
+        title_m = re.search(r'hotkey-overlay-title="([^"]+)"', attrs)
+        if title_m:
+            desc = title_m.group(1)
+        elif action.startswith("spawn"):
+            desc = action
+        else:
+            desc = action.replace("-", " ").title()
+
+        if key_norm not in seen:
+            seen.add(key_norm)
+            entries.append((key_norm, desc, action))
+
+    return entries
+
+
 def main():
-    entries = scan_hypr_keybindings()
+    import json, sys
+    is_niri = bool(os.environ.get("NIRI_SOCKET"))
+    entries = scan_niri_keybindings() if is_niri else scan_hypr_keybindings()
+    if "--json" in sys.argv:
+        print(json.dumps([{"key": k, "desc": d, "action": a} for k, d, a in entries]))
+        return
     if not entries:
         return
 

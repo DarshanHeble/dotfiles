@@ -1,3 +1,6 @@
+// Include monitor configuration
+include "monitor.kdl"
+
 // This config is in the KDL format: https://kdl.dev
 // "/-" comments out the following node.
 // Check the wiki for a full description of the configuration:
@@ -76,42 +79,16 @@ input {
 // https://niri-wm.github.io/niri/Configuration:-Outputs
 // Remember to uncomment the node by removing "/-"!
 /-output "eDP-1" {
-    // Uncomment this line to disable this output.
-    // off
-
-    // Resolution and, optionally, refresh rate of the output.
-    // The format is "<width>x<height>" or "<width>x<height>@<refresh rate>".
-    // If the refresh rate is omitted, niri will pick the highest refresh rate
-    // for the resolution.
-    // If the mode is omitted altogether or is invalid, niri will pick one automatically.
-    // Run `niri msg outputs` while inside a niri instance to list all outputs and their modes.
-    mode "1920x1080@120.030"
-
-    // You can use integer or fractional scale, for example use 1.5 for 150% scale.
-    scale 2
-
-    // Transform allows to rotate the output counter-clockwise, valid values are:
-    // normal, 90, 180, 270, flipped, flipped-90, flipped-180 and flipped-270.
-    transform "normal"
-
-    // Position of the output in the global coordinate space.
-    // This affects directional monitor actions like "focus-monitor-left", and cursor movement.
-    // The cursor can only move between directly adjacent outputs.
-    // Output scale and rotation has to be taken into account for positioning:
-    // outputs are sized in logical, or scaled, pixels.
-    // For example, a 3840×2160 output with scale 2.0 will have a logical size of 1920×1080,
-    // so to put another output directly adjacent to it on the right, set its x to 1920.
-    // If the position is unset or results in an overlap, the output is instead placed
-    // automatically.
-    position x=1280 y=0
+    scale 1
+    position x=0 y=0
 }
 
 // Settings that influence how windows are positioned and sized.
 // Find more information on the wiki:
 // https://niri-wm.github.io/niri/Configuration:-Layout
 layout {
-    // Set gaps around windows in logical pixels (matching Hyprland gaps_in=3, gaps_out=4)
-    gaps 8
+    // Set gaps around windows in logical pixels
+    gaps 3
 
     // When to center a column when changing focus, options are:
     // - "never", default behavior, focusing an off-screen column will keep at the left
@@ -138,7 +115,7 @@ layout {
     // preset-window-heights { }
 
     // You can change the default width of the new windows.
-    default-column-width { proportion 0.5; }
+    default-column-width { proportion 1.0; }
     // If you leave the brackets empty, the windows themselves will decide their initial width.
     // default-column-width {}
 
@@ -189,6 +166,7 @@ layout {
 spawn-at-startup "caelestia" "shell" "-d"
 spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
 spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
+spawn-sh-at-startup "~/.local/bin/niri-auto-float"
 
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
@@ -222,11 +200,29 @@ animations {
 
     // Slow down all animations by this factor. Values below 1 speed them up instead.
     // slowdown 3.0
+
+    // Disable intermediate window-resize animation so floating windows transition directly to fullscreen
+    window-resize {
+        off
+    }
 }
 
 // Window rules let you adjust behavior for individual windows.
 // Find more information on the wiki:
 // https://niri-wm.github.io/niri/Configuration:-Window-Rules
+
+
+// Global Window Opacity (allows toggle-window-rule-opacity to toggle between transparent and solid)
+window-rule {
+    opacity 1.00
+}
+// Caelestia Presentation Terminal (centered, floating with fixed presentation geometry)
+window-rule {
+    match app-id=r#"^caelestia-presentation$"#
+    open-floating true
+    default-column-width { fixed 900; }
+    default-window-height { fixed 580; }
+}
 
 // Work around WezTerm's initial configure bug
 // by setting an empty default-column-width.
@@ -247,12 +243,25 @@ window-rule {
     open-floating true
 }
 
-// Open document viewers in floating mode
+// Open document & PDF viewers in floating mode (Evince, Document Viewer, Zathura, Okular, Sioyek, etc.)
 window-rule {
-    match app-id=r#"(?i)(evince|atril|okular|zathura|xreader|qpdfview|mupdf|document-viewer)"#
+    match app-id=r#"(?i)(evince|org\.gnome\.Evince|atril|okular|org\.kde\.okular|zathura|sioyek|xreader|qpdfview|mupdf|document-viewer)"#
     open-floating true
     default-column-width { fixed 1100; }
     default-window-height { fixed 850; }
+}
+
+window-rule {
+    match title=r#"(?i)\.pdf\b"#
+    open-floating true
+    default-column-width { fixed 1100; }
+    default-window-height { fixed 850; }
+}
+
+// Open Google Sign-In / OAuth popup windows in floating mode
+window-rule {
+    match title=r#"(?i)(sign in.*google accounts|accounts\.google\.com)"#
+    open-floating true
 }
 
 // Open video players in floating mode (mpv, VLC, Celluloid, Totem)
@@ -263,12 +272,34 @@ window-rule {
     default-window-height { fixed 720; }
 }
 
-// Image viewers (imv) and screenshot editor (satty)
+// Image viewers (imv, loupe, eog, satty, swappy, feh, viewnior, etc.)
 window-rule {
-    match app-id=r#"(?i)(imv|imv-dir|satty)"#
+    match app-id=r#"(?i)(imv|imv-dir|imv-wayland|satty|swappy|loupe|org\.gnome\.Loupe|eog|org\.gnome\.eog|feh|viewnior|gwenview|ristretto|pinta)"#
     open-floating true
     default-column-width { fixed 1200; }
     default-window-height { fixed 800; }
+}
+
+// Floating TUI Windows (Impala Wi-Fi, Bluetui Bluetooth, Wiremix Audio, btop, lazydocker, gdu, etc.)
+window-rule {
+    match app-id=r#"^floating-tui$"#
+    open-floating true
+    default-column-width { fixed 950; }
+    default-window-height { fixed 620; }
+}
+
+window-rule {
+    match title=r#"(?i)(impala|bluetui|wiremix)"#
+    open-floating true
+    default-column-width { fixed 950; }
+    default-window-height { fixed 620; }
+}
+
+window-rule {
+    match app-id=r#"(?i)(impala|bluetui|wiremix)"#
+    open-floating true
+    default-column-width { fixed 950; }
+    default-window-height { fixed 620; }
 }
 
 // Example: block out two password managers from screen capture.
@@ -285,7 +316,7 @@ window-rule {
 
 // Rounded corners for all windows (matching Hyprland rounding = 20)
 window-rule {
-    geometry-corner-radius 20
+    geometry-corner-radius 14
     clip-to-geometry true
 }
 
@@ -308,26 +339,35 @@ binds {
     Mod+Space hotkey-overlay-title="Caelestia App Launcher" { spawn "caelestia" "shell" "drawers" "toggle" "launcher"; }
     Mod+D hotkey-overlay-title="Caelestia App Launcher" { spawn "caelestia" "shell" "drawers" "toggle" "launcher"; }
     Mod+Alt+Space hotkey-overlay-title="Caelestia Custom Hub Launcher" { spawn "caelestia" "shell" "drawers" "toggle" "customlauncher"; }
-    Mod+N hotkey-overlay-title="Caelestia Dashboard" { spawn "caelestia" "shell" "drawers" "toggle" "dashboard"; }
-    Mod+Shift+D hotkey-overlay-title="Caelestia Notification Center (Sidebar)" { spawn "caelestia" "shell" "drawers" "toggle" "sidebar"; }
+    Mod+N hotkey-overlay-title="Caelestia Notification Center (Sidebar)" { spawn "caelestia" "shell" "drawers" "toggle" "sidebar"; }
+    Mod+Shift+N hotkey-overlay-title="Open Default Coding Editor (Zed)" { spawn "zeditor"; }
     Mod+Escape hotkey-overlay-title="Caelestia Power Menu" { spawn "caelestia" "shell" "drawers" "toggle" "session"; }
     XF86PowerOff allow-when-locked=true hotkey-overlay-title="Caelestia Power Menu" { spawn "caelestia" "shell" "drawers" "toggle" "session"; }
     Mod+Ctrl+V hotkey-overlay-title="Caelestia Clipboard Manager" { spawn "caelestia" "shell" "drawers" "toggle" "clipboard"; }
+
+    // Global Clipboard Shortcuts (Super+C, Super+X, Super+V)
+    Mod+C hotkey-overlay-title="Copy" { spawn-sh "~/.local/bin/send-clipboard-key copy"; }
+    Mod+X hotkey-overlay-title="Cut" { spawn-sh "~/.local/bin/send-clipboard-key cut"; }
+    Mod+V hotkey-overlay-title="Paste" { spawn-sh "~/.local/bin/send-clipboard-key paste"; }
+    Mod+Shift+V hotkey-overlay-title="Caelestia Clipboard History" { spawn "caelestia" "shell" "drawers" "toggle" "clipboard"; }
 
     // Lock screen with Caelestia Lock
     Mod+Ctrl+L allow-when-locked=true hotkey-overlay-title="Lock the Screen" { spawn "caelestia" "shell" "lock" "lock"; }
     Super+Alt+L allow-when-locked=true hotkey-overlay-title="Lock the Screen" { spawn "caelestia" "shell" "lock" "lock"; }
 
     // Wallpaper Switcher
-    Mod+Ctrl+Space hotkey-overlay-title="Select Wallpaper" { spawn-sh "~/.config/wallpaper/select.sh"; }
-    Mod+Alt+W hotkey-overlay-title="Select Wallpaper" { spawn-sh "~/.config/wallpaper/select.sh"; }
+    Mod+Ctrl+Space hotkey-overlay-title="Caelestia Wallpaper Switcher" { spawn "caelestia" "shell" "drawers" "openWallpaper"; }
+    Mod+Alt+W hotkey-overlay-title="Caelestia Wallpaper Switcher" { spawn "caelestia" "shell" "drawers" "openWallpaper"; }
 
     // Keybindings Cheatsheet
-    Mod+K hotkey-overlay-title="Show Keybindings" { spawn-sh "~/.config/hypr/scripts/show-keybindings.sh"; }
+    Mod+K hotkey-overlay-title="Show Keybindings" { spawn "caelestia" "shell" "drawers" "openKeys"; }
+
+    // Screenshot OCR
+    Ctrl+Shift+Print hotkey-overlay-title="Screenshot OCR (Copy Text)" { spawn-sh "~/.local/bin/screenshot-ocr"; }
 
     // Applications: Terminal, File Manager
     Mod+Return hotkey-overlay-title="Open a Terminal: foot" { spawn "foot"; }
-    Mod+Alt+Return hotkey-overlay-title="Open Terminal with Tmux" { spawn "foot" "-e" "tmux" "new-session" "-A" "-s" "main"; }
+    Mod+Alt+Return hotkey-overlay-title="Open Terminal with Tmux" { spawn "foot" "--app-id=foot-tmux" "-e" "tmux" "new-session" "-A" "-s" "main"; }
     Mod+E hotkey-overlay-title="Open File Manager: Nautilus" { spawn "nautilus"; }
 
     // System Utilities & Quick Launchers (matching Hyprland environment)
@@ -345,7 +385,6 @@ binds {
     // Quick App Shortcuts (Super+Shift+Key)
     Mod+Shift+B hotkey-overlay-title="Open Browser: Chromium" { spawn "chromium"; }
     Mod+Shift+Return hotkey-overlay-title="Open Browser: Chromium" { spawn "chromium"; }
-    Mod+Shift+N hotkey-overlay-title="Open Editor Launcher" { spawn-sh "~/.local/bin/editor-launcher"; }
     Mod+Shift+F hotkey-overlay-title="Open File Manager: Nautilus" { spawn "nautilus"; }
     Mod+Shift+M hotkey-overlay-title="Open Music Player" { spawn-sh "~/.local/bin/spotify"; }
 
@@ -356,14 +395,17 @@ binds {
     Mod+Shift+Y hotkey-overlay-title="Open YouTube" { spawn "chromium" "--app=https://youtube.com/"; }
     Mod+Shift+X hotkey-overlay-title="Open X (Twitter)" { spawn "chromium" "--app=https://x.com/"; }
 
+
+    Mod+Shift+Backspace hotkey-overlay-title="Toggle Window Transparency" { toggle-window-rule-opacity; }
     // Window Management
     Mod+Q repeat=false { close-window; }
     Mod+W repeat=false { close-window; }
     Ctrl+Alt+Delete hotkey-overlay-title="Close All Windows" { spawn-sh "~/.config/hypr/scripts/close-all-windows.sh"; }
     Mod+T { toggle-window-floating; }
-    Mod+V { toggle-window-floating; }
     Mod+F { fullscreen-window; }
     Mod+Alt+F { maximize-column; }
+    // Toggle Window Split (matches Hyprland Super+J dwindle split toggle)
+    Mod+J hotkey-overlay-title="Toggle Window Split" { spawn-sh "~/.local/bin/niri-toggle-split"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.
     // Note: the entire command goes as a single argument. It's passed verbatim to `sh -c`.
@@ -398,31 +440,34 @@ binds {
     Mod+O repeat=false { toggle-overview; }
 
     Mod+Left  { focus-column-left; }
-    Mod+Down  { focus-window-down; }
-    Mod+Up    { focus-window-up; }
+    Mod+Down  { focus-workspace-down; }
+    Mod+Up    { focus-workspace-up; }
     Mod+Right { focus-column-right; }
 
+    // Shift / Move window or column (Super + Shift + Arrows matching Hyprland window swap/shift)
+    Mod+Shift+Left  { move-column-left; }
+    Mod+Shift+Down  { move-window-down; }
+    Mod+Shift+Up    { move-window-up; }
+    Mod+Shift+Right { move-column-right; }
+
+    // Also support Ctrl+Arrows for moving columns/windows
     Mod+Ctrl+Left  { move-column-left; }
     Mod+Ctrl+Down  { move-window-down; }
     Mod+Ctrl+Up    { move-window-up; }
     Mod+Ctrl+Right { move-column-right; }
-
-    // Alternative commands that move across workspaces when reaching
-    // the first or last window in a column.
-    // Mod+J     { focus-window-or-workspace-down; }
-    // Mod+K     { focus-window-or-workspace-up; }
-    // Mod+Ctrl+J     { move-window-down-or-to-workspace-down; }
-    // Mod+Ctrl+K     { move-window-up-or-to-workspace-up; }
 
     Mod+Home { focus-column-first; }
     Mod+End  { focus-column-last; }
     Mod+Ctrl+Home { move-column-to-first; }
     Mod+Ctrl+End  { move-column-to-last; }
 
-    Mod+Shift+Left  { focus-monitor-left; }
-    Mod+Shift+Down  { focus-monitor-down; }
-    Mod+Shift+Up    { focus-monitor-up; }
-    Mod+Shift+Right { focus-monitor-right; }
+    // Monitor Focus (re-mapped from Mod+Shift to Mod+Alt and Ctrl+Alt+Tab matching Hyprland)
+    Mod+Alt+Left  { focus-monitor-left; }
+    Mod+Alt+Down  { focus-monitor-down; }
+    Mod+Alt+Up    { focus-monitor-up; }
+    Mod+Alt+Right { focus-monitor-right; }
+    Ctrl+Alt+Tab  hotkey-overlay-title="Focus Next Monitor" { focus-monitor-next; }
+    Ctrl+Alt+Shift+Tab hotkey-overlay-title="Focus Previous Monitor" { focus-monitor-previous; }
 
     Mod+Shift+Ctrl+Left  { move-column-to-monitor-left; }
     Mod+Shift+Ctrl+Down  { move-column-to-monitor-down; }
@@ -553,9 +598,7 @@ binds {
     // Makes the column "fill the rest of the space".
     Mod+Ctrl+F { expand-column-to-available-width; }
 
-    Mod+C { center-column; }
-
-    // Center all fully visible columns on screen.
+    Mod+Alt+C { center-column; }
     Mod+Ctrl+C { center-visible-columns; }
 
     // Finer width adjustments.
@@ -573,7 +616,7 @@ binds {
     Mod+Shift+Minus { set-window-height "-10%"; }
     Mod+Shift+Equal { set-window-height "+10%"; }
 
-    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+    Mod+Shift+T { switch-focus-between-floating-and-tiling; }
 
     // Toggle tabbed column display mode.
     // Windows in this column will appear as vertical tabs,
@@ -588,10 +631,11 @@ binds {
     // Mod+Space       { switch-layout "next"; }
     // Mod+Shift+Space { switch-layout "prev"; }
 
-    // Screenshots: unified visual freeze-frame tool matching Hyprland
-    Print { spawn-sh "~/.config/hypr/scripts/screenshot.sh save"; }
-    Ctrl+Print { spawn-sh "~/.config/hypr/scripts/screenshot.sh copy"; }
+    // Screenshots: native ultra-fast compositor screenshot tool
+    Print { screenshot; }
+    Ctrl+Print { screenshot; }
     Alt+Print { screenshot-window; }
+    Shift+Print { screenshot-screen; }
 
     // Applications such as remote-desktop clients and software KVM switches may
     // request that niri stops processing the keyboard shortcuts defined here
@@ -610,3 +654,5 @@ binds {
     // moving the mouse or pressing any other key.
     Mod+Shift+P { power-off-monitors; }
 }
+
+spawn-at-startup "xwayland-satellite"
