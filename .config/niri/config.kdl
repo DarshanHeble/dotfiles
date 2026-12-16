@@ -122,16 +122,16 @@ layout {
     // Focus ring draws around the active window (2px matching Hyprland border_size=2)
     focus-ring {
         width 2
-        active-color "#abcfb4"
-        inactive-color "#424843"
+        active-color "#c7c1f4"
+        inactive-color "#47464e"
     }
 
     // Border is always visible around all windows
     border {
         off
         width 2
-        active-color "#abcfb4"
-        inactive-color "#424843"
+        active-color "#c7c1f4"
+        inactive-color "#47464e"
         urgent-color "#ffb4ab"
     }
 

@@ -18,19 +18,61 @@ Scope {
     property bool isOpen: false
     property real menuX: 100
     property real menuY: 100
+    property real anchorX: 200
+    property real anchorY: 200
     property int hoveredIdx: -1
     property ShellScreen activeScreen: Screens.screens[0]
+
+    PersistentProperties {
+        id: menuProps
+
+        property bool radialMode: false
+
+        reloadableId: "desktopmenu"
+    }
+
+    readonly property var actionsList: [
+        { icon: "terminal", title: "Terminal", destructive: false, run: scr => Quickshell.execDetached(["foot"]) },
+        { icon: "folder_open", title: "File Manager", destructive: false, run: scr => Quickshell.execDetached(["nautilus"]) },
+        { icon: "code", title: "Code Editor (Zed)", destructive: false, run: scr => Quickshell.execDetached(["zeditor"]) },
+        { icon: "language", title: "Browser", destructive: false, run: scr => Quickshell.execDetached(["chromium"]) },
+        { icon: "apps", title: "Applications", destructive: false, run: scr => { const s = ShellState.forScreen(scr); if (s) s.launcher = true; } },
+        { icon: "wallpaper", title: "Change Wallpaper", destructive: false, run: scr => {
+            const s = ShellState.forScreen(scr);
+            if (s) {
+                ShellState.launcherInitialSearch = `${GlobalConfig.launcher.actionPrefix}wallpaper `;
+                s.launcher = true;
+            }
+        } },
+        { icon: "settings", title: "Settings", destructive: false, run: scr => WindowFactory.create() },
+        { icon: "power_settings_new", title: "Power & Session", destructive: true, run: scr => { const s = ShellState.forScreen(scr); if (s) s.session = true; } }
+    ]
+
+    function triggerAction(idx: int, scr: ShellScreen): void {
+        if (idx < 0 || idx >= actionsList.length)
+            return;
+        const act = actionsList[idx];
+        root.close();
+        act.run(scr);
+    }
 
     function openAt(x: real, y: real, screen: ShellScreen): void {
         hoveredIdx = -1;
         activeScreen = screen ?? ShellState.forActive()?.modelData ?? Screens.screens[0];
         const sw = activeScreen ? activeScreen.width : 1920;
         const sh = activeScreen ? activeScreen.height : 1080;
-        const menuW = 270;
-        const menuH = 440;
 
+        // List menu bounds
+        const menuW = 240;
+        const menuH = 440;
         menuX = Math.max(16, Math.min(x, sw - menuW - 16));
         menuY = Math.max(16, Math.min(y, sh - menuH - 16));
+
+        // Radial menu center bounds (radius = 160)
+        const r = 166;
+        anchorX = Math.max(r, Math.min(x, sw - r));
+        anchorY = Math.max(r, Math.min(y, sh - r));
+
         isOpen = true;
     }
 
@@ -39,28 +81,12 @@ Scope {
         hoveredIdx = -1;
     }
 
-    Process {
-        id: cursorProc
-        command: ["hyprctl", "cursorpos", "-j"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (text && text.trim()) {
-                    try {
-                        const pos = JSON.parse(text.trim());
-                        root.openAt(pos.x, pos.y, ShellState.forActive()?.modelData ?? Screens.screens[0]);
-                    } catch (e) {
-                        root.openAt(100, 100, Screens.screens[0]);
-                    }
-                }
-            }
-        }
-    }
-
-    // Expose IPC command
     IpcHandler {
         function open(): void {
-            cursorProc.running = true;
+            const scr = ShellState.forActive()?.modelData ?? Screens.screens[0];
+            const sw = scr ? scr.width : 1920;
+            const sh = scr ? scr.height : 1080;
+            root.openAt(Math.round(sw / 2), Math.round(sh / 2), scr);
         }
 
         function close(): void {
@@ -106,6 +132,36 @@ Scope {
                 onActivated: root.close()
             }
 
+            Shortcut {
+                sequence: "Down"
+                enabled: root.isOpen
+                onActivated: root.hoveredIdx = (root.hoveredIdx + 1) % root.actionsList.length
+            }
+
+            Shortcut {
+                sequence: "Right"
+                enabled: root.isOpen && menuProps.radialMode
+                onActivated: root.hoveredIdx = (root.hoveredIdx + 1) % root.actionsList.length
+            }
+
+            Shortcut {
+                sequence: "Up"
+                enabled: root.isOpen
+                onActivated: root.hoveredIdx = (root.hoveredIdx <= 0 ? root.actionsList.length - 1 : root.hoveredIdx - 1)
+            }
+
+            Shortcut {
+                sequence: "Left"
+                enabled: root.isOpen && menuProps.radialMode
+                onActivated: root.hoveredIdx = (root.hoveredIdx <= 0 ? root.actionsList.length - 1 : root.hoveredIdx - 1)
+            }
+
+            Shortcut {
+                sequence: "Return"
+                enabled: root.isOpen && root.hoveredIdx >= 0
+                onActivated: root.triggerAction(root.hoveredIdx, win.screen)
+            }
+
             // Click outside dismiss area
             MouseArea {
                 anchors.fill: parent
@@ -114,21 +170,51 @@ Scope {
                 onWheel: e => e.accepted = true
             }
 
-            // M3 Expressive Menu Card
+            // =========================
+            // 1. LIST MENU MODE
+            // =========================
             Elevation {
                 id: menuContainer
 
+                property real animProgress: 0
+
+                function playOpenAnim(): void {
+                    animProgress = 0;
+                    listOpenAnim.restart();
+                }
+
+                visible: !menuProps.radialMode
                 x: root.menuX
-                y: root.menuY
-                width: 270
+                y: root.menuY + (1 - animProgress) * 14
+                width: 240
                 implicitHeight: contentCol.implicitHeight + Tokens.padding.medium * 2
+                scale: 0.76 + 0.24 * animProgress
+                opacity: Math.min(1, animProgress * 1.4)
 
                 radius: Tokens.rounding.extraLarge
                 level: 3
-
                 transformOrigin: Item.TopLeft
 
-                // Absorb click inside menu
+                onVisibleChanged: {
+                    if (visible)
+                        playOpenAnim();
+                }
+                Component.onCompleted: {
+                    if (visible)
+                        playOpenAnim();
+                }
+
+                NumberAnimation {
+                    id: listOpenAnim
+                    target: menuContainer
+                    property: "animProgress"
+                    from: 0
+                    to: 1
+                    duration: 320
+                    easing.type: Easing.OutBack
+                    easing.overshoot: 1.7
+                }
+
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -149,7 +235,7 @@ Scope {
                         anchors.margins: Tokens.padding.small
                         spacing: 3
 
-                        // Header / Expressive Title badge
+                        // Header with switch-to-Radial button
                         Item {
                             Layout.fillWidth: true
                             implicitHeight: 34
@@ -157,7 +243,7 @@ Scope {
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: Tokens.padding.medium
-                                anchors.rightMargin: Tokens.padding.medium
+                                anchors.rightMargin: Tokens.padding.extraSmall
                                 spacing: Tokens.padding.small
 
                                 MaterialIcon {
@@ -171,19 +257,44 @@ Scope {
                                     text: "DESKTOP"
                                     color: Colours.palette.m3primary
                                     font: Tokens.font.label.small
-                                    opacity: 0.95
                                 }
 
-                                StyledText {
-                                    text: "M3 Expressive"
-                                    color: Colours.palette.m3outline
-                                    font: Tokens.font.label.small
-                                    opacity: 0.6
+                                StyledRect {
+                                    implicitWidth: switchRow.implicitWidth + Tokens.padding.medium * 2
+                                    implicitHeight: 26
+                                    radius: Tokens.rounding.full
+                                    color: Colours.palette.m3secondaryContainer
+
+                                    StateLayer {
+                                        radius: parent.radius
+                                        color: Colours.palette.m3onSecondaryContainer
+                                        onClicked: {
+                                            root.hoveredIdx = -1;
+                                            menuProps.radialMode = true;
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        id: switchRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
+
+                                        MaterialIcon {
+                                            text: "donut_large"
+                                            fontStyle: Tokens.font.icon.small
+                                            color: Colours.palette.m3onSecondaryContainer
+                                        }
+
+                                        StyledText {
+                                            text: "Radial"
+                                            font: Tokens.font.label.small
+                                            color: Colours.palette.m3onSecondaryContainer
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        // Separator
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.leftMargin: Tokens.padding.small
@@ -192,120 +303,265 @@ Scope {
                             color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
                         }
 
-                        // Menu Item 0: Terminal
-                        MenuItemButton {
-                            itemIndex: 0
-                            icon: "terminal"
-                            title: "Terminal"
-                            shortcutHint: "Super + Ret"
-                            onTriggered: {
-                                root.close();
-                                Quickshell.execDetached(["foot"]);
+                        Repeater {
+                            model: root.actionsList
+
+                            delegate: ColumnLayout {
+                                id: itemWrap
+
+                                required property var modelData
+                                required property int index
+
+                                Layout.fillWidth: true
+                                spacing: 3
+
+                                Rectangle {
+                                    visible: itemWrap.index === 5 || itemWrap.index === 7
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: Tokens.padding.small
+                                    Layout.rightMargin: Tokens.padding.small
+                                    height: 1
+                                    color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
+                                }
+
+                                MenuItemButton {
+                                    itemIndex: itemWrap.index
+                                    icon: itemWrap.modelData.icon
+                                    title: itemWrap.modelData.title
+                                    isDestructive: itemWrap.modelData.destructive
+                                    opacity: menuContainer.animProgress
+                                    transform: Translate {
+                                        x: (1 - Math.min(1, Math.max(0, (menuContainer.animProgress - itemWrap.index * 0.04) * 1.35))) * -16
+                                    }
+                                    onTriggered: root.triggerAction(itemWrap.index, win.screen)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =========================
+            // 2. RADIAL (PIE) MENU MODE
+            // =========================
+            Item {
+                id: radialRoot
+
+                readonly property real outerR: 152
+                readonly property real innerR: 52
+                readonly property int count: root.actionsList.length
+                readonly property real sliceAngle: (Math.PI * 2) / count
+                property real bloom: 0
+
+                function playBloom(): void {
+                    bloom = 0;
+                    radialBloomAnim.restart();
+                }
+
+                visible: menuProps.radialMode
+                width: outerR * 2 + 20
+                height: outerR * 2 + 20
+                x: root.anchorX - width / 2
+                y: root.anchorY - height / 2
+                scale: 0.28 + 0.72 * bloom
+                rotation: (1 - bloom) * -55
+                opacity: Math.min(1, bloom * 1.5)
+
+                onVisibleChanged: {
+                    if (visible) {
+                        ringCanvas.requestPaint();
+                        playBloom();
+                    }
+                }
+                Component.onCompleted: {
+                    if (visible)
+                        playBloom();
+                }
+
+                NumberAnimation {
+                    id: radialBloomAnim
+                    target: radialRoot
+                    property: "bloom"
+                    from: 0
+                    to: 1
+                    duration: 380
+                    easing.type: Easing.OutBack
+                    easing.overshoot: 1.85
+                }
+
+                Connections {
+                    function onHoveredIdxChanged(): void {
+                        ringCanvas.requestPaint();
+                    }
+                    target: root
+                }
+
+                Canvas {
+                    id: ringCanvas
+
+                    anchors.fill: parent
+                    antialiasing: true
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+
+                        const cx = width / 2;
+                        const cy = height / 2;
+                        const rOut = radialRoot.outerR;
+                        const rIn = radialRoot.innerR;
+                        const n = radialRoot.count;
+                        const step = radialRoot.sliceAngle;
+                        const gap = 0.035;
+
+                        for (let i = 0; i < n; i++) {
+                            const start = -Math.PI / 2 - step / 2 + i * step + gap / 2;
+                            const end = start + step - gap;
+                            const hovered = root.hoveredIdx === i;
+                            const destructive = root.actionsList[i].destructive;
+
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, rOut, start, end, false);
+                            ctx.arc(cx, cy, rIn, end, start, true);
+                            ctx.closePath();
+
+                            if (hovered) {
+                                ctx.fillStyle = destructive
+                                    ? Colours.palette.m3errorContainer.toString()
+                                    : Colours.palette.m3primary.toString();
+                            } else {
+                                ctx.fillStyle = Qt.alpha(Colours.palette.m3surfaceContainerHigh, 0.96).toString();
+                            }
+                            ctx.fill();
+
+                            ctx.lineWidth = 1.2;
+                            ctx.strokeStyle = hovered
+                                ? Colours.palette.m3primary.toString()
+                                : Qt.alpha(Colours.palette.m3outlineVariant, 0.45).toString();
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                // Sector icons around the ring
+                Repeater {
+                    model: root.actionsList
+
+                    delegate: Item {
+                        required property var modelData
+                        required property int index
+
+                        readonly property real angle: -Math.PI / 2 + index * radialRoot.sliceAngle
+                        readonly property real midR: ((radialRoot.outerR + radialRoot.innerR) / 2) * (0.4 + 0.6 * radialRoot.bloom)
+                        readonly property bool hovered: root.hoveredIdx === index
+
+                        x: radialRoot.width / 2 + Math.cos(angle) * midR - width / 2
+                        y: radialRoot.height / 2 + Math.sin(angle) * midR - height / 2
+                        width: 40
+                        height: 40
+                        scale: hovered ? 1.28 : 1.0
+
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: 180
+                                easing.type: Easing.OutBack
+                                easing.overshoot: 2.0
                             }
                         }
 
-                        // Menu Item 1: File Manager
-                        MenuItemButton {
-                            itemIndex: 1
-                            icon: "folder_open"
-                            title: "File Manager"
-                            shortcutHint: "Super + E"
-                            onTriggered: {
-                                root.close();
-                                Quickshell.execDetached(["nautilus"]);
+                        MaterialIcon {
+                            anchors.centerIn: parent
+                            text: parent.modelData.icon
+                            fontStyle: Tokens.font.icon.large
+                            color: {
+                                if (parent.hovered) {
+                                    return parent.modelData.destructive
+                                        ? Colours.palette.m3onErrorContainer
+                                        : Colours.palette.m3onPrimary;
+                                }
+                                return parent.modelData.destructive
+                                    ? Colours.palette.m3error
+                                    : Colours.palette.m3onSurface;
                             }
                         }
+                    }
+                }
 
-                        // Menu Item 2: Browser
-                        MenuItemButton {
-                            itemIndex: 2
-                            icon: "language"
-                            title: "Browser"
-                            shortcutHint: "Super + Shift + B"
-                            onTriggered: {
-                                root.close();
-                                Quickshell.execDetached(["chromium"]);
-                            }
+                // Ring hover + click tracker
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+
+                    function updateHover(mx: real, my: real): void {
+                        const dx = mx - radialRoot.width / 2;
+                        const dy = my - radialRoot.height / 2;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < radialRoot.innerR || dist > radialRoot.outerR + 8) {
+                            root.hoveredIdx = -1;
+                            return;
+                        }
+                        let a = Math.atan2(dy, dx) + Math.PI / 2 + radialRoot.sliceAngle / 2;
+                        while (a < 0) a += Math.PI * 2;
+                        while (a >= Math.PI * 2) a -= Math.PI * 2;
+                        root.hoveredIdx = Math.floor(a / radialRoot.sliceAngle) % radialRoot.count;
+                    }
+
+                    onPositionChanged: m => updateHover(m.x, m.y)
+                    onExited: root.hoveredIdx = -1
+                    onClicked: m => {
+                        if (m.button === Qt.RightButton) {
+                            root.close();
+                            return;
+                        }
+                        updateHover(m.x, m.y);
+                        if (root.hoveredIdx >= 0)
+                            root.triggerAction(root.hoveredIdx, win.screen);
+                    }
+                    onWheel: e => e.accepted = true
+                }
+
+                // Center Hub: shows hovered label + switches back to List Menu on click
+                StyledRect {
+                    anchors.centerIn: parent
+                    width: radialRoot.innerR * 2 - 8
+                    height: width
+                    radius: Tokens.rounding.full
+                    color: Colours.palette.m3surfaceContainer
+                    border.width: 1
+                    border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
+
+                    StateLayer {
+                        radius: parent.radius
+                        color: Colours.palette.m3onSurface
+                        onClicked: {
+                            root.hoveredIdx = -1;
+                            menuProps.radialMode = false;
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        width: parent.width - 14
+                        spacing: 2
+
+                        MaterialIcon {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: root.hoveredIdx >= 0 ? root.actionsList[root.hoveredIdx].icon : "view_list"
+                            fontStyle: Tokens.font.icon.medium
+                            color: Colours.palette.m3primary
                         }
 
-                        // Menu Item 3: Launcher
-                        MenuItemButton {
-                            itemIndex: 3
-                            icon: "apps"
-                            title: "Applications"
-                            shortcutHint: "Super + Space"
-                            onTriggered: {
-                                root.close();
-                                const s = ShellState.forScreen(win.screen);
-                                if (s) s.launcher = true;
-                            }
-                        }
-
-                        // Separator
-                        Rectangle {
+                        StyledText {
                             Layout.fillWidth: true
-                            Layout.leftMargin: Tokens.padding.small
-                            Layout.rightMargin: Tokens.padding.small
-                            height: 1
-                            color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
-                        }
-
-                        // Menu Item 4: Wallpaper Selector
-                        MenuItemButton {
-                            itemIndex: 4
-                            icon: "wallpaper"
-                            title: "Change Wallpaper"
-                            onTriggered: {
-                                root.close();
-                                WindowFactory.create();
-                            }
-                        }
-
-                        // Menu Item 5: Dashboard & Controls
-                        MenuItemButton {
-                            itemIndex: 5
-                            icon: "dashboard"
-                            title: "Dashboard"
-                            shortcutHint: "Alt + Space"
-                            onTriggered: {
-                                root.close();
-                                const s = ShellState.forScreen(win.screen);
-                                if (s) s.dashboard = true;
-                            }
-                        }
-
-                        // Menu Item 6: Settings / Nexus
-                        MenuItemButton {
-                            itemIndex: 6
-                            icon: "settings"
-                            title: "Caelestia Settings"
-                            onTriggered: {
-                                root.close();
-                                WindowFactory.create();
-                            }
-                        }
-
-                        // Separator
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: Tokens.padding.small
-                            Layout.rightMargin: Tokens.padding.small
-                            height: 1
-                            color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
-                        }
-
-                        // Menu Item 7: Lock / Session
-                        MenuItemButton {
-                            itemIndex: 7
-                            icon: "power_settings_new"
-                            title: "Power & Session"
-                            shortcutHint: "Super + Esc"
-                            isDestructive: true
-                            onTriggered: {
-                                root.close();
-                                const s = ShellState.forScreen(win.screen);
-                                if (s) s.session = true;
-                            }
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.hoveredIdx >= 0 ? root.actionsList[root.hoveredIdx].title : "List Menu"
+                            font: Tokens.font.label.small
+                            color: Colours.palette.m3onSurface
+                            elide: Text.ElideRight
+                            maximumLineCount: 2
+                            wrapMode: Text.Wrap
                         }
                     }
                 }
@@ -313,14 +569,12 @@ Scope {
         }
     }
 
-    // Exact initial clean styling with single active hover tracking
     component MenuItemButton: StyledRect {
         id: btn
 
         required property int itemIndex
         property string icon
         property string title
-        property string shortcutHint
         property bool isDestructive: false
 
         signal triggered()
@@ -374,20 +628,6 @@ Scope {
                     if (btn.isHovered)
                         return Colours.palette.m3onSecondaryContainer;
                     return Colours.palette.m3onSurface;
-                }
-            }
-
-            StyledText {
-                visible: btn.shortcutHint.length > 0
-                text: btn.shortcutHint
-                font: Tokens.font.label.small
-                opacity: btn.isHovered ? 0.9 : 0.5
-                color: {
-                    if (btn.isDestructive && btn.isHovered)
-                        return Colours.palette.m3onErrorContainer;
-                    if (btn.isHovered)
-                        return Colours.palette.m3onSecondaryContainer;
-                    return Colours.palette.m3outline;
                 }
             }
         }
